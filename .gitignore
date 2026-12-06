@@ -1,0 +1,6 @@
+# Papers: PDFs are copyrighted and the study files are personal.
+/papers/*
+!/papers/README.md
+
+# The learner profile is personal. profile.template.md is the tracked blank copy.
+/learner/profile.md

@@ -1,0 +1,9 @@
+{
+  "outputStyle": "professor",
+  "permissions": {
+    "allow": [
+      "Edit(/papers/**)",
+      "Edit(/learner/**)"
+    ]
+  }
+}
