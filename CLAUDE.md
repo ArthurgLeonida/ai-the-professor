@@ -4,19 +4,20 @@ A personal tool for learning research papers. Claude Code is the professor: it t
 
 ## Two kinds of work here
 
-- **Learning sessions**, started with `/new-paper`, `/add-source`, `/learn`, `/review` or `/visualize`. The teaching method is in [tutor/method.md](tutor/method.md) and the file formats are in [tutor/formats.md](tutor/formats.md).
+- **Learning sessions**, started with `/profile`, `/new-paper`, `/add-source`, `/learn`, `/review` or `/visualize`. The teaching method is in [tutor/method.md](tutor/method.md) and the file formats are in [tutor/formats.md](tutor/formats.md).
 - **Maintaining the tool**: changing skills, the method, the formats or (later) the viewer. Normal engineering work.
 
 ## Layout
 
 | Path | What it holds |
 |---|---|
-| `.claude/skills/` | The five commands |
+| `.claude/skills/` | The six commands |
 | `.claude/agents/paper-reader.md` | Subagent that reads a PDF in its own context |
+| `.claude/agents/background-reader.md` | Subagent that reads the learner's courses, projects and portfolio in its own context |
 | `.claude/output-styles/professor.md` | The professor's voice, set as the default in `.claude/settings.json` |
 | `tutor/` | Teaching method and file formats, shared by all skills |
-| `papers/<slug>/` | Everything about one paper: source, sections, concept map, progress, lessons, visuals |
-| `learner/profile.md` | The learner's general background and preferences (ignored by git; `profile.template.md` is the tracked blank copy) |
+| `papers/<slug>/` | Everything about one paper: source, sections, the learner's goal for it, concept map, progress, lessons, visuals |
+| `learner/` | The learner's profile, detailed background and own source files (personal, ignored by git except the README and `profile.template.md`) |
 
 ## Context rules
 

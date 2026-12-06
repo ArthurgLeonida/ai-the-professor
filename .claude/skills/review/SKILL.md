@@ -23,7 +23,7 @@ Look at folder names only. Do not open files of any other paper.
 
 ## 3. Load
 
-Read `tutor/method.md`, `tutor/formats.md`, `learner/profile.md`, `papers/<slug>/concept-map.json` and `papers/<slug>/progress.json`.
+Read `tutor/method.md`, `tutor/formats.md`, `learner/profile.md`, `papers/<slug>/goal.md`, `papers/<slug>/concept-map.json` and `papers/<slug>/progress.json`.
 
 The due concepts are those whose `review.due` is today or earlier. If none are due, tell the learner the next due date and stop.
 

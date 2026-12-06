@@ -2,5 +2,10 @@
 /papers/*
 !/papers/README.md
 
-# The learner profile is personal. profile.template.md is the tracked blank copy.
-/learner/profile.md
+# Everything about the learner is personal, except the README and the blank template.
+/learner/*
+!/learner/README.md
+!/learner/profile.template.md
+
+# Personal Claude Code settings for this machine.
+/.claude/settings.local.json

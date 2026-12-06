@@ -23,6 +23,8 @@ The reason: your teaching gets worse as a conversation grows, and material from 
 
 Look at folder names only. Do not open files of any paper other than the one being studied.
 
+If the paper folder has no `concept-map.json` or no `progress.json`, setup has not finished. `/new-paper` takes several minutes to read a paper and then asks placement questions, so it is probably still running in another conversation. Tell the learner to go back to that conversation and finish it, and to run `/new-paper <slug>` again only if that conversation was closed or failed. Then stop.
+
 ## 3. Load only what this lesson needs
 
 Read these, in order:
@@ -31,8 +33,9 @@ Read these, in order:
 2. `tutor/formats.md`
 3. `learner/profile.md`
 4. `papers/<slug>/paper.md`
-5. `papers/<slug>/concept-map.json`
-6. `papers/<slug>/progress.json`
+5. `papers/<slug>/goal.md`
+6. `papers/<slug>/concept-map.json`
+7. `papers/<slug>/progress.json`
 
 Choose the concept:
 

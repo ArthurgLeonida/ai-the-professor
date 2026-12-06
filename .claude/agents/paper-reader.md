@@ -31,9 +31,10 @@ The message that starts you gives:
 
    Build the concept map by working backwards from the paper's contribution: what would someone need to understand, in what order, to follow the method and judge the results?
 
-   - Read `learner/profile.md` to see what the learner already knows. If it is empty, assume solid programming, undergraduate linear algebra and calculus, and basic machine learning.
+   - Read `learner/profile.md`, and `learner/background.md` if it exists, to see what the learner has studied and built. A recent course or a project that implemented an idea is a reason to stop a prerequisite chain there; an old course is not. If the profile is empty, assume solid programming, undergraduate linear algebra and calculus, and basic machine learning.
    - Include the background the paper assumes without explaining, such as a model it builds on, and follow each prerequisite chain down until you reach something the learner already knows.
    - For the paper's own content, follow the logic of the method: the problem setup, each component, how it is trained, and how the paper shows that it works. Reading the results critically is a concept too.
+   - Read `papers/<slug>/goal.md` if it exists, and shape the map to it. Give more and finer concepts to the parts under "Focus". A learner who wants to implement needs the training details and hyperparameters as concepts; one who wants to extend or discuss needs the design choices, the ablations and the limitations.
    - Aim for 8 to 20 concepts. Each one should fit a sitting of 20 to 40 minutes; split anything larger.
    - Write each `summary` as something the learner will be able to explain or do.
    - Give each concept the section files that teach it in `sources`. A background concept that the paper does not explain gets an empty `sources`.

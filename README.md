@@ -9,7 +9,7 @@ A personal professor for research papers, running inside Claude Code on your Cla
    ```
    /new-paper C:\path\to\edgar.pdf
    ```
-   The professor reads the paper, builds a concept map, asks about your background, and checks what you already know.
+   The professor reads the paper, builds a concept map, asks about your background, and checks what you already know. Reading takes several minutes. Stay in that conversation until it tells you setup is finished; the next steps do not work before then.
 3. If the paper builds on something it does not explain, add that source too:
    ```
    /add-source edgar C:\path\to\flame.pdf
@@ -24,6 +24,7 @@ A personal professor for research papers, running inside Claude Code on your Cla
 
 | Command | What it does |
 |---|---|
+| `/profile [github-username] [portfolio-url]` | Builds your profile from files in `learner/sources/`, your GitHub projects and your portfolio |
 | `/new-paper <pdf or arXiv URL> [slug]` | Sets up a paper: sections, concept map, placement questions |
 | `/add-source <slug> <pdf or arXiv URL>` | Attaches an extra source for background the paper assumes |
 | `/learn [slug] [concept]` | Teaches the next concept, or resumes an unfinished one |
@@ -42,7 +43,7 @@ It will feel slower than reading an explanation. That effort is what makes it la
 
 - **The method** is in [tutor/method.md](tutor/method.md), with the research each rule rests on. Edit it to change how the professor teaches.
 - **Your state** is in files, described in [tutor/formats.md](tutor/formats.md). Each paper has a concept map, your progress, and a lesson record per concept under `papers/<slug>/`.
-- **Your profile** is in [learner/profile.md](learner/profile.md). Edit it whenever your background or preferences change.
+- **Your profile** is in `learner/profile.md`, built by `/profile` from your courses, projects and portfolio. The professor uses it to connect new ideas to your own work, and still checks what you know before relying on it. Edit it whenever your background or preferences change. See [learner/README.md](learner/README.md).
 - **Papers stay separate.** A conversation loads one paper's files and nothing from any other.
 
 ## Seeing diagrams and equations
@@ -53,17 +54,17 @@ In the VS Code extension, Mermaid diagrams and LaTeX render in the chat when the
 
 ```
 .claude/
-  skills/            the five commands
-  agents/            paper-reader: reads PDFs in a separate context
+  skills/            the six commands
+  agents/            readers for PDFs and for your own background, each in a separate context
   output-styles/     the professor's voice
   settings.json      makes the professor the default style
 tutor/               teaching method and file formats
 papers/<slug>/       one folder per paper
-learner/profile.md   your background and preferences
+learner/             your profile, background and source files
 ```
 
 ## Roadmap
 
-- **Phase 1 (this version):** the professor, the five commands, file-based memory, diagrams in chat.
+- **Phase 1 (this version):** the professor, the six commands, file-based memory, diagrams in chat.
 - **Phase 2:** a local viewer app for mind maps, interactive demos and progress.
 - **Phase 3:** a shared concept library, so a concept learned for one paper counts for the next.

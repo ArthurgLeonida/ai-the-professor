@@ -10,6 +10,7 @@ papers/<slug>/
 ├─ sections/                the paper's text, one file per section
 ├─ background/<source>/     extra sources for background concepts (same shape: source/, sections/)
 ├─ paper.md                 one-page orientation
+├─ goal.md                  what the learner wants from this paper
 ├─ concept-map.json         the concepts and how they depend on each other (structure)
 ├─ progress.json            the learner's state for each concept (changes every session)
 ├─ lessons/<concept-id>.md  the record of teaching one concept
@@ -55,6 +56,31 @@ One paragraph: the problem, the approach, the main result.
 ## Background the paper assumes but does not explain
 - <concept>: <best primary reference, if known>
 ```
+
+## goal.md
+
+What the learner wants from this paper. The learner's general goals are in `learner/profile.md`; this file says how they apply here and overrides them where they differ. `/new-paper` asks for it before the paper is read, and the learner can edit it at any time.
+
+```markdown
+# Goal for <paper title>
+
+- Set on: 2026-12-05
+- Status: filled
+
+## Why this paper
+What the learner is reading it for.
+
+## What "understood" needs to mean here
+One or more of: use it, implement it, extend it, discuss it. With any specifics.
+
+## Focus
+Parts that matter most, and parts that can stay shallow.
+
+## Deadline or occasion
+A date or event the learning is for, if any.
+```
+
+A field that was not asked says `Not asked yet`, and `Status` says which fields were derived from the profile.
 
 ## concept-map.json
 
@@ -164,8 +190,48 @@ The memory of teaching one concept. Sessions append to it; nothing is deleted ex
 
 A saved diagram: a title line, one sentence on what it shows, then the Mermaid block.
 
-## learner/profile.md
+## Learner files
 
-The learner's general background, goals and preferences. It never contains material from a paper, because every paper's sessions load it.
+```
+learner/
+├─ profile.md            short summary, loaded in every lesson
+├─ background.md         detailed record, read only when a paper is set up
+├─ sources/              the learner's own files: course lists, transcripts, a CV
+├─ profile.template.md   the blank profile (tracked by git)
+└─ README.md
+```
 
-It is personal and ignored by git. `learner/profile.template.md` is the blank copy that is tracked; `/new-paper` creates the profile from it when the profile is missing.
+Everything except the template and the README is personal and ignored by git. None of these files ever contains material from a paper, because sessions for every paper load the profile.
+
+### learner/profile.md
+
+The learner's background, goals and preferences, in the sections of `profile.template.md`. Keep it under about 60 lines. `/profile` and `/new-paper` create it from the template when it is missing.
+
+### learner/background.md
+
+Written by the `background-reader` subagent, which rewrites the whole file on each run.
+
+```markdown
+# Learner background
+
+- Built on: 2026-12-05
+- From: <the files, GitHub account and site that were read>
+
+## Courses
+| Course | Area | Year | Grade | Topics covered |
+|---|---|---|---|---|
+
+## Projects
+### <project name> (<year>, <link>)
+- What it does:
+- What the learner implemented themselves:
+- What libraries did for them:
+- Techniques it demonstrates:
+
+## Portfolio
+- What the site claims that no repository or course shows.
+
+## Summary
+- Strongest areas:
+- Thin areas:
+```

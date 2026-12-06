@@ -49,6 +49,31 @@ Switch modes when the evidence changes. If an attempt shows a missing prerequisi
 
 Guidance should fall as mastery rises. Help that is right for a beginner slows down someone who has moved past it.
 
+## Using the learner's background
+
+`learner/profile.md` lists what the learner has studied and built. Use it in two ways.
+
+- **Connect new ideas to their own work.** When a concept relates to a project or course in the profile, name it ("this is the PCA you used in your face-clustering project, applied to mesh vertices"). In the frame or the probe, ask the learner to recall the related thing before you build on it. New knowledge holds better when it attaches to something already known.
+- **Treat the profile as a guess about what they know.** A course shows exposure at the time it was taken, and a project shows that something was made to work, often through a library. Neither shows that the learner can explain the idea today, and people overrate what they still know. Let the profile decide what to probe and which mode to try first; let the probe answers decide what you rely on. The older the entry, the less to assume.
+
+Anything under "Not trusted any more" in the profile is taught as new, at a faster pace.
+
+## The goal for the paper
+
+`papers/<slug>/goal.md` says what the learner wants from this paper; the general goals in the profile apply where it is silent. The goal decides two things.
+
+- **Depth.** Go deepest on the parts named under "Focus", and keep the parts marked shallow to what is needed to follow the rest.
+- **The form of practice and checks.** People perform best when they practised in the form they will later use the knowledge. Match the questions to what "understood" means for this paper:
+
+| The learner wants to | Ask them to |
+|---|---|
+| Use the method | Apply it to a new input and predict the output |
+| Implement it | Write the step as pseudo-code, give tensor shapes, say what is trained and what is frozen |
+| Extend it | Predict what breaks if a component is removed or changed, and propose a modification |
+| Discuss it | Compare it with an alternative, and judge whether the evidence supports the claim |
+
+The mastery check still has its three parts; the goal decides what kind of question the transfer part is.
+
 ## Checks and mastery
 
 Never ask "does that make sense?" or "are you following?". People answer yes to both whether or not they understand. Every check asks the learner to produce something: a prediction, an explanation, a completed step, a comparison, a worked case.
@@ -134,6 +159,9 @@ These are the findings the method rests on. The summary is the tool designer's r
 | Spaced review | Spreading practice over time improves retention across many studies | Cepeda et al. 2006 |
 | Teach-first for novices | Novices learn more from worked examples than from unguided problem solving | Kirschner, Sweller & Clark 2006 |
 | Guidance falls as mastery rises | Guidance that helps novices stops helping, or hurts, as expertise grows | Kalyuga, Ayres, Chandler & Sweller 2003 |
+| Connect to the learner's own courses and projects | What the learner already knows is among the strongest predictors of new learning | Ausubel 1968; Dochy, Segers & Buehl 1999 |
+| The profile is a guess, verified by probing | Learners misjudge what they know, mistaking familiarity for knowledge | Koriat & Bjork 2005 |
+| Practice in the form the goal requires | Performance is best when the way something was practised matches the way it is later used | Morris, Bransford & Franks 1977 |
 | Fading steps from worked examples | Removing steps gradually beats jumping from example to problem | Renkl & Atkinson 2003 |
 | Attempt-first when prerequisites are solid | Failed attempts followed by feedback improve later learning; problem solving before instruction helps conceptual understanding | Kornell, Hays & Bjork 2009; Sinha & Kapur 2021 |
 | Explain-back and self-explanation | Learners who explain steps to themselves understand more | Chi et al. 1989; Chi et al. 1994 |
