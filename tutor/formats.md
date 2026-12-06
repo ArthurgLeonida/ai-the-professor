@@ -17,6 +17,7 @@ papers/<slug>/
 ├─ progress.json            the learner's state for each concept (changes every session)
 ├─ lessons/<concept-id>.md  the record of teaching one concept
 ├─ lessons/capstone.md      the record of the capstone session
+├─ flashcards.md            the cards made for Anki, and whether each was sent
 └─ visuals/                 saved diagrams
 ```
 
@@ -210,6 +211,24 @@ The memory of teaching one concept. Sessions append to it; nothing is deleted ex
 ## lessons/capstone.md
 
 The record of the capstone session: for each of its parts, what the learner produced (condensed, in their words), what was right, and which gaps were found, with the concept each gap belongs to.
+
+## flashcards.md
+
+The cards made for this paper. The professor appends a block per card; `python tools/anki.py push <slug>` sends every block marked `pending` to Anki and replaces the mark with the note's id. The script refuses to push more than three cards with the same concept and date.
+
+```markdown
+# Flashcards for <paper title>
+
+### <concept-id>
+- Added: 2026-12-06
+- Why: needed two hints; three later concepts build on it.
+- Anki: pending
+
+Q: In <paper>, which weights are trained and which stay frozen?
+A: The answer, in the learner's own corrected words. Maths as $W' = W + BA$.
+```
+
+The question and the answer may run over several lines. Cards go to the deck `Professor::<slug>` with the tags `professor`, `paper::<slug>` and `concept::<concept-id>`.
 
 ## visuals/<name>.md
 

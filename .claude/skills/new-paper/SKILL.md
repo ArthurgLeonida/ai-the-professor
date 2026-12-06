@@ -23,7 +23,7 @@ If no PDF or URL was given, ask for one and stop.
 
 The paper is read with the learner's level in mind, so the profile comes first.
 
-If `learner/profile.md` does not exist, create it as a copy of `learner/profile.template.md`. If it says `Profile status: empty`, ask the profile questions in one message: background in maths, machine learning and programming; general goals (long-term aim, current step, how they choose papers, what "understood" means by default); preferred language for lessons; usual session length; kinds of example that help; whether and how they keep their own notes. Write the answers and set the status to `filled`.
+If `learner/profile.md` does not exist, create it as a copy of `learner/profile.template.md`. If it says `Profile status: empty`, ask the profile questions in one message: background in maths, machine learning and programming; general goals (long-term aim, current step, how they choose papers, what "understood" means by default); preferred language for lessons; usual session length; kinds of example that help; whether and how they keep their own notes; whether they use Anki flashcards. Write the answers and set the status to `filled`.
 
 Mention once that `/profile` can build a fuller profile later from transcripts, GitHub projects and a portfolio.
 

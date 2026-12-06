@@ -31,6 +31,7 @@ Topics learned or used long ago and not used since, which need a reminder before
 - Typical session length:
 - Kinds of example that help (code, geometry, numbers, analogies):
 - Own notes (none, or where and how they are kept):
+- Flashcards (none, or Anki):
 
 ## What the professor has noticed
 - General patterns in how this learner learns, across subjects.

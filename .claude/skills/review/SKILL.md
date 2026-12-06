@@ -23,7 +23,7 @@ Look at folder names only. Do not open files of any other paper.
 
 ## 3. Load
 
-Read `tutor/method.md`, `learner/profile.md`, `papers/<slug>/goal.md` and `papers/<slug>/concept-map.json`. Then run `python tools/progress.py status <slug>`, which lists the reviews due today.
+Read `tutor/method.md`, `tutor/formats.md`, `learner/profile.md`, `papers/<slug>/goal.md` and `papers/<slug>/concept-map.json`. Then run `python tools/progress.py status <slug>`, which lists the reviews due today.
 
 If none are due, tell the learner the next due date and stop.
 
@@ -42,6 +42,8 @@ Follow "Review" in `tutor/method.md`.
 ## 5. Record
 
 After each concept, run `python tools/progress.py review <slug> <concept> pass|partial|fail` and add a dated line to the concept's lesson file with the question asked and the result. Mark a misconception `[resolved <date>]` when the learner answers correctly on the point.
+
+If the learner uses flashcards and a concept failed on something small enough for a card, propose one as "Flashcards" in `tutor/method.md` describes. When they accept, append it to `flashcards.md` and run `python tools/anki.py push <slug>`.
 
 ## 6. Close
 

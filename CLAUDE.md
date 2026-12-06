@@ -20,7 +20,8 @@ A personal tool for learning research papers. Claude Code is the professor: it t
 | `tutor/learner-files.md` | The files under `learner/`. Loaded when the profile is built |
 | `tutor/research.md` | The research finding behind each rule of the method. Not loaded in sessions |
 | `tools/progress.py` | Reads and updates `progress.json`, computes review dates, validates concept maps |
-| `papers/<slug>/` | Everything about one paper: source, sections, the learner's goal for it, concept map, progress, lessons, visuals |
+| `tools/anki.py` | Sends a paper's flashcards to Anki through the AnkiConnect add-on |
+| `papers/<slug>/` | Everything about one paper: source, sections, the learner's goal for it, concept map, progress, lessons, flashcards, visuals |
 | `learner/` | The learner's profile, detailed background and own source files (personal, ignored by git except the README and `profile.template.md`) |
 
 ## Context rules

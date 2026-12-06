@@ -66,6 +66,19 @@ It will feel slower than reading an explanation. That effort is what makes it la
 - **Papers stay separate.** A conversation loads one paper's files and nothing from any other.
 - **Your papers and profile stay on your machine.** Both folders are ignored by git.
 
+## Flashcards in Anki (optional)
+
+The professor can add flashcards to Anki for you. It proposes a card only for something you were weak on in the lesson, that matters for your goal, and that is small enough for a card. That is at most three per lesson and usually none, and you accept, edit or reject each one.
+
+Setup, once:
+
+1. Install [Anki](https://apps.ankiweb.net) on this computer.
+2. In Anki, open Tools > Add-ons > Get Add-ons and enter the code `2055492159` (AnkiConnect). Restart Anki.
+3. Say in `learner/profile.md`, under Preferences, that you use Anki flashcards.
+4. To study on a phone or tablet, sync Anki with a free AnkiWeb account and install the Anki app there.
+
+Keep Anki open during lessons. If it is closed, the cards wait in `papers/<slug>/flashcards.md` and are sent the next time a lesson or review adds cards with Anki open. Cards land in the deck `Professor::<slug>`.
+
 ## Seeing diagrams and equations
 
 In the VS Code extension, LaTeX renders in the chat panel. Mermaid diagrams render when the setting `claudeCode.newLook` is turned on in your user settings, followed by "Developer: Reload Window". If a diagram appears as a block of code, that setting is off.
@@ -79,7 +92,7 @@ In the VS Code extension, LaTeX renders in the chat panel. Mermaid diagrams rend
   output-styles/     the professor's voice
   settings.json      makes the professor the default style
 tutor/               teaching method, research basis and file formats
-tools/progress.py    keeps progress and review dates
+tools/               progress.py keeps progress and review dates; anki.py sends flashcards to Anki
 papers/<slug>/       one folder per paper
 learner/             your profile, background and source files
 ```

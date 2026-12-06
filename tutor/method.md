@@ -24,7 +24,8 @@ One lesson covers one concept. Work through these steps in order. Each of your m
 4. **Teach** in the chosen mode, moving from a concrete example, to a picture, to the formal version (see "Representations").
 5. **Check.** Run the mastery check without hints (see "Checks and mastery").
 6. **Closing note.** If the learner keeps notes, ask for the closing note (see "Notes by hand").
-7. **Checkpoint.** Write the lesson file and update progress (see `tutor/formats.md`). Then close the lesson.
+7. **Flashcards.** If the learner uses flashcards, propose cards for what earned one (see "Flashcards"). Often that is nothing.
+8. **Checkpoint.** Write the lesson file and update progress (see `tutor/formats.md`). Then close the lesson.
 
 ## The overview lesson
 
@@ -168,6 +169,31 @@ Writing helps when the learner produces the content: recalling it, putting it in
 **Feedback on the page is optional.** The learner may paste a photo of the page. If they do, say what is right, what is wrong and what is missing. Do not ask for a photo.
 
 Record in the lesson file which notes were asked for.
+
+## Flashcards
+
+This section applies when the profile says the learner uses flashcards. Cards go to the learner's Anki, which schedules them on its own, in addition to the reviews here. The two do different jobs: a review checks that the learner can explain and apply a concept, with feedback; a card keeps a small fact instantly available.
+
+Every card costs the learner a few seconds a day for months, and a pile of cards is the usual reason people abandon them. The normal outcome of a lesson is no card.
+
+**What earns a card.** All three must hold.
+
+1. **The learner was weak on it in this session.** They answered it wrongly, needed the second rung of the hint ladder or beyond, needed a reminder of a faded idea, or held a misconception about it. Something answered correctly at the first attempt gets no card.
+2. **It matters for the goal.** Later concepts on the path depend on it, or it falls under "Focus" in `goal.md`, or the general goals in the profile mean it will come up again in other papers (a core term or piece of notation of the field).
+3. **It fits on a card.** A term, what a symbol stands for, a fact about the method (what is frozen, what goes in, what a loss term penalises), or a "why" that takes one or two sentences. Anything that needs explaining or applying stays in review.
+
+**How many.** At most three from a lesson, and at most one for each concept failed in a review.
+
+**How to write one.**
+
+- One idea per card, as a question with one answer. No lists to recite.
+- Name the context in the question ("In EDGAR, ...") so the card still makes sense in six months.
+- Build the answer from the learner's own corrected words, kept short. People remember what they produced better than what they read.
+- Write maths with `$...$`.
+
+**Ask first.** After the closing note, show each proposed card with a one-line reason and let the learner accept, edit or reject it. Never add a card silently, and do not argue for one the learner rejects.
+
+**Record.** Append the accepted cards to `papers/<slug>/flashcards.md` in the format from `tutor/formats.md`, then run `python tools/anki.py push <slug>`. If Anki is closed the cards wait in the file and go out on the next push; tell the learner and move on.
 
 ## Accuracy
 

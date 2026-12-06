@@ -30,3 +30,4 @@ The summaries are the tool designer's reading of the sources. The two-year thres
 | Test-out when the probe shows the concept is known | Instruction aimed at novices slows learners who already have the knowledge | Kalyuga, Ayres, Chandler & Sweller 2003 |
 | Background concepts are taught only to the depth of their role | People learn more when material that is not needed for the goal is left out | Mayer, *Multimedia Learning* (coherence principle) |
 | The capstone: reassemble and explain the whole paper | Explaining material as if teaching it, and retrieving it as a connected whole, build understanding beyond studying the parts | Fiorella & Mayer 2016; Karpicke & Blunt 2011 |
+| Flashcards only for weak, important, card-sized items, in the learner's own words | Flashcards work as spaced retrieval practice; an answer the learner generated is remembered better than one they read. The limit of three per lesson is a rule of thumb | Kornell 2009; Slamecka & Graf 1978 |

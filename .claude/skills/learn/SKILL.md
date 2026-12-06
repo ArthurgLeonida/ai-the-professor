@@ -71,6 +71,7 @@ Change progress only through `tools/progress.py`, and write the lesson file `les
 - after each attempt at the mastery check: update the lesson file;
 - when the mastery check passes: `learned <slug> <concept> --evidence "<what the learner showed>"`;
 - after each warm-up question: `review <slug> <concept> pass|partial|fail`;
+- when the learner accepts flashcards: append them to `flashcards.md`, then `python tools/anki.py push <slug>`;
 - when a prerequisite marked learned turns out to have a gap: `reopen <slug> <concept> --evidence "<what was missing>"`;
 - when the lesson ends for any reason: bring the lesson file up to date.
 
@@ -85,6 +86,7 @@ Run `python tools/progress.py status <slug>` and close in a few lines:
 - what the learner can now do;
 - when the concept's first review is due;
 - how many reviews are still due today, and that `/review <slug>` covers them, if there are more than the warm-up handled;
+- how many flashcards were added, if any, and whether they reached Anki or are waiting;
 - the next concept on the path;
 - a request to start a new conversation and run `/learn <slug>` for it.
 
