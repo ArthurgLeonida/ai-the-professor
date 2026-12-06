@@ -14,26 +14,27 @@ Arguments: `$ARGUMENTS` (a GitHub username and a portfolio URL, in either order;
 
 - List the files in `learner/sources/`.
 - Take the GitHub username and the portfolio URL from the arguments. A value containing a dot or `://` is the URL.
+- A value that is a folder path on this machine is a local project folder. Add a row for it to `learner/sources/local-projects.md` (create the file with the table from `tutor/learner-files.md` if it is missing), and ask the learner for the year and for anything the files will not show: who they worked with, what was provided, what an AI tool wrote.
 
-If there are no files and no arguments, tell the learner what they can provide (course lists, transcripts or a CV as files in `learner/sources/`; a GitHub username; a portfolio URL) and stop.
+If there are no files and no arguments, tell the learner what they can provide (course lists, transcripts or a CV as files in `learner/sources/`; a GitHub username; a portfolio URL; paths of project folders on this machine) and stop.
 
-Only public pages the learner named are fetched: their GitHub account and their portfolio site.
+Only public pages the learner named are fetched: their GitHub account and their portfolio site. Local folders are read where they are and never changed. Claude Code asks for permission to read outside this repository; tell the learner to expect that prompt and that approving it for the session is enough.
 
 ## 2. Have it read in a separate context
 
 If `learner/profile.md` does not exist, create it as a copy of `learner/profile.template.md`.
 
-Start the `background-reader` subagent and tell it which of the three kinds of material to read, with the username and URL. Do not open the source files, repositories or site yourself; the raw material is long and does not belong in a conversation.
+Start the `background-reader` subagent and tell it which kinds of material to read (files in `learner/sources/`, GitHub, portfolio, local project folders), with the username and URL. Do not open the source files, repositories or site yourself; the raw material is long and does not belong in a conversation.
 
 ## 3. Confirm with the learner
 
-Read `learner/profile.md`. Show the learner the "Formal study" and "Applied experience" sections and the strongest and thinnest areas from the subagent's report. Then ask, in one message:
+Read `learner/profile.md`. Show the learner the "Formal study", "Applied experience" and "Likely faded" sections and the strongest and thinnest areas from the subagent's report. Then ask, in one message:
 
 - Is anything wrong or missing?
-- Which of these have you not used in years and would not trust yourself on?
+- "Likely faded" was inferred from dates. Is any line wrong, and is anything missing that you have not used in years?
 - Is there anything you know well that none of this shows?
 
-Write the corrections into `learner/profile.md`. What the learner says about their own knowledge overrides what a transcript suggests.
+Write the corrections into `learner/profile.md`, marking lines the learner added or changed under "Likely faded" with `(learner)` so a later run keeps them. What the learner says about their own knowledge overrides what a transcript suggests.
 
 ## 4. Fill in the rest
 

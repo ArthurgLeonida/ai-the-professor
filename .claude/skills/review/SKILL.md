@@ -23,9 +23,9 @@ Look at folder names only. Do not open files of any other paper.
 
 ## 3. Load
 
-Read `tutor/method.md`, `tutor/formats.md`, `learner/profile.md`, `papers/<slug>/goal.md`, `papers/<slug>/concept-map.json` and `papers/<slug>/progress.json`.
+Read `tutor/method.md`, `learner/profile.md`, `papers/<slug>/goal.md` and `papers/<slug>/concept-map.json`. Then run `python tools/progress.py status <slug>`, which lists the reviews due today.
 
-The due concepts are those whose `review.due` is today or earlier. If none are due, tell the learner the next due date and stop.
+If none are due, tell the learner the next due date and stop.
 
 Take at most eight due concepts, oldest due date first, and read the lesson file of each. Do not read section files unless you need one to verify an answer.
 
@@ -34,17 +34,15 @@ Take at most eight due concepts, oldest due date first, and read the lesson file
 Follow "Review" in `tutor/method.md`.
 
 - Put the concepts in an order that differs from the learning path.
-- One question per message. Start from the lesson file's "Review questions", reworded, and prefer a question that needs the concept applied or explained.
+- One question per message. Start from the lesson file's "Review questions", reworded, and prefer a question that needs the concept applied or explained, in the form that `goal.md` calls for.
 - For a concept with an `[open]` misconception, ask a question that would expose it.
 - Wait for the answer before giving anything away.
 - After each answer: grade it `pass`, `partial` or `fail`, say what was right and what was missing, and correct any error plainly. Keep the correction short; review is not a lesson.
 
 ## 5. Record
 
-After each concept, update `progress.json` using the review schedule in `tutor/formats.md`, and add a dated line to the concept's lesson file with the question asked and the result. Mark a misconception `[resolved <date>]` when the learner answers correctly on the point.
-
-Add a `review` entry to `sessions` at the end.
+After each concept, run `python tools/progress.py review <slug> <concept> pass|partial|fail` and add a dated line to the concept's lesson file with the question asked and the result. Mark a misconception `[resolved <date>]` when the learner answers correctly on the point.
 
 ## 6. Close
 
-Show a small table of concept, result and next due date. Name any concept that went back to `in-progress`, and say that `/learn <slug>` will re-teach it. Say when the next review is due.
+Run `python tools/progress.py status <slug>`. Show a small table of concept, result and next due date. Name any concept that went back to `in-progress`, and say that `/learn <slug>` will re-teach it. Say when the next review is due.

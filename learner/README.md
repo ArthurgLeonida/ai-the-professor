@@ -7,6 +7,7 @@ What the professor knows about you. Everything here except this file and the tem
 | `profile.md` | Short summary of your background, goals and preferences. Loaded in every lesson. |
 | `background.md` | Detailed record of your courses and projects. Read only when a paper is set up. |
 | `sources/` | Your own files: course lists, transcripts, a CV. Put PDFs here before running `/profile`. |
+| `sources/local-projects.md` | A list of project folders on this machine that are not on GitHub. They are read where they are and never changed. |
 | `profile.template.md` | The blank profile. |
 
-Run `/profile <github-username> <portfolio-url>` to build or refresh the profile. Both arguments are optional.
+Run `/profile <github-username> <portfolio-url>` to build or refresh the profile. Both arguments are optional. To add a local project folder, pass its path to `/profile` or add a row to `sources/local-projects.md`.

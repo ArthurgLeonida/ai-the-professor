@@ -2,6 +2,8 @@
 
 Everything the professor knows between conversations is in these files. A new conversation starts with no memory, so write each file so that a tutor who has never seen the learner can continue from it.
 
+This file covers the files of one paper. The files under `learner/` are described in `tutor/learner-files.md`.
+
 ## Layout of one paper
 
 ```
@@ -14,6 +16,7 @@ papers/<slug>/
 ├─ concept-map.json         the concepts and how they depend on each other (structure)
 ├─ progress.json            the learner's state for each concept (changes every session)
 ├─ lessons/<concept-id>.md  the record of teaching one concept
+├─ lessons/capstone.md      the record of the capstone session
 └─ visuals/                 saved diagrams
 ```
 
@@ -109,11 +112,29 @@ The structure of what there is to learn. It changes only when the map itself is 
 - `prerequisites` lists the concepts that must be learned first. Every id must exist in `concepts`.
 - `sources` lists section files, relative to the paper folder, that teach the concept. It is empty for a background concept with no source; that concept is taught from general knowledge.
 - `path` is the teaching order. It contains every concept once, with each concept after all of its prerequisites.
+- The path starts with the concept `overview`: `kind` `paper`, no prerequisites, the paper as closed boxes (problem, input, output, stages). Its `sources` are the sections that introduce the paper.
+- After the overview, each `background` concept sits as late on the path as its dependents allow, just before the first concept that needs it. Background is easier to learn when the learner is about to use it.
 - Size each concept for one sitting of 20 to 40 minutes. Split anything bigger.
+
+Check a map with `python tools/progress.py validate <slug>`.
 
 ## progress.json
 
-The learner's state. Update it at every checkpoint.
+The learner's state. Do not edit it by hand: change it with `tools/progress.py`, which keeps the dates, the review intervals and the JSON right.
+
+| Command | When |
+|---|---|
+| `python tools/progress.py status <slug>` | To see the path with statuses, the reviews due today, and the next concept |
+| `python tools/progress.py init <slug>` | Once, when a paper is set up |
+| `python tools/progress.py start <slug> <concept>` | A lesson on the concept has begun |
+| `python tools/progress.py learned <slug> <concept> --evidence "..."` | The mastery check passed |
+| `python tools/progress.py learned <slug> <concept> --evidence "..." --placement` | A placement question passed |
+| `python tools/progress.py note <slug> <concept> --evidence "..."` | Record what is known about a concept without changing its status |
+| `python tools/progress.py review <slug> <concept> pass\|partial\|fail` | A review question was graded |
+| `python tools/progress.py reopen <slug> <concept> --evidence "..."` | A concept marked learned turned out to have a gap |
+| `python tools/progress.py session <slug> capstone --outcome "..."` | The capstone session ended |
+
+The file it maintains:
 
 ```json
 {
@@ -142,17 +163,17 @@ The learner's state. Update it at every checkpoint.
 | `learned` | Passed the mastery check in a lesson, or passed a placement question. Provisional. |
 | `retained` | Passed at least one review a day or more after being learned. |
 
-`sessions[].kind` is `placement`, `learn` or `review`. A concept with no entry in `concepts` is `not-started`.
+`sessions[].kind` is `placement`, `learn`, `review` or `capstone`. A concept with no entry in `concepts` is `not-started`.
 
 ### Review schedule
 
-- When a concept becomes `learned` in a lesson: `interval_days` 1, `due` tomorrow.
-- When a concept is marked `learned` by a placement question: `interval_days` 7, `due` in 7 days.
-- Review `pass`: move `interval_days` to the next step of `1, 3, 7, 16, 35, 75, 150`, set `due` to today plus that interval, add 1 to `passes`, set `lapses_in_a_row` to 0. A `learned` concept becomes `retained`.
-- Review `partial`: keep the interval, set `due` to today plus that interval.
-- Review `fail`: set `interval_days` to 1 and `due` to tomorrow, add 1 to `lapses_in_a_row`. At 2, set `status` to `in-progress` and remove `review`; the next lesson re-teaches it.
+The script applies these rules:
 
-Use today's date from your environment for all date arithmetic.
+- A concept learned in a lesson is due the next day.
+- A concept learned by a placement question is due in 7 days.
+- Review `pass`: the interval moves to the next step of 1, 3, 7, 16, 35, 75, 150 days. A `learned` concept becomes `retained` if at least a day has passed since it was learned.
+- Review `partial`: the interval stays the same.
+- Review `fail`: the concept is due the next day. After two fails in a row it goes back to `in-progress`, and the next lesson re-teaches it.
 
 ## lessons/<concept-id>.md
 
@@ -161,7 +182,6 @@ The memory of teaching one concept. Sessions append to it; nothing is deleted ex
 ```markdown
 # <Concept title>
 
-- Status: in-progress
 - Mode: teach-first
 - Next step: <the exact point to resume from, specific enough to act on>
 
@@ -184,54 +204,13 @@ The memory of teaching one concept. Sessions append to it; nothing is deleted ex
 - Learner's explanation, condensed in their words:
 - Check result:
 - Answers given on request:
+- Notes asked for (page name, and which moments):
 ```
+
+## lessons/capstone.md
+
+The record of the capstone session: for each of its parts, what the learner produced (condensed, in their words), what was right, and which gaps were found, with the concept each gap belongs to.
 
 ## visuals/<name>.md
 
 A saved diagram: a title line, one sentence on what it shows, then the Mermaid block.
-
-## Learner files
-
-```
-learner/
-├─ profile.md            short summary, loaded in every lesson
-├─ background.md         detailed record, read only when a paper is set up
-├─ sources/              the learner's own files: course lists, transcripts, a CV
-├─ profile.template.md   the blank profile (tracked by git)
-└─ README.md
-```
-
-Everything except the template and the README is personal and ignored by git. None of these files ever contains material from a paper, because sessions for every paper load the profile.
-
-### learner/profile.md
-
-The learner's background, goals and preferences, in the sections of `profile.template.md`. Keep it under about 60 lines. `/profile` and `/new-paper` create it from the template when it is missing.
-
-### learner/background.md
-
-Written by the `background-reader` subagent, which rewrites the whole file on each run.
-
-```markdown
-# Learner background
-
-- Built on: 2026-12-05
-- From: <the files, GitHub account and site that were read>
-
-## Courses
-| Course | Area | Year | Grade | Topics covered |
-|---|---|---|---|---|
-
-## Projects
-### <project name> (<year>, <link>)
-- What it does:
-- What the learner implemented themselves:
-- What libraries did for them:
-- Techniques it demonstrates:
-
-## Portfolio
-- What the site claims that no repository or course shows.
-
-## Summary
-- Strongest areas:
-- Thin areas:
-```

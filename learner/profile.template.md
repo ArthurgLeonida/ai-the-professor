@@ -16,8 +16,8 @@ Courses by area, with years. Filled by `/profile`.
 ## Applied experience
 Projects and what each one demonstrates. Filled by `/profile`.
 
-## Not trusted any more
-Topics studied or used long ago that you would not rely on today.
+## Likely faded
+Topics learned or used long ago and not used since, which need a reminder before a lesson relies on them. `/profile` infers these from dates; correct any line that is wrong.
 
 ## General goals
 - Long-term aim:
@@ -30,6 +30,7 @@ Topics studied or used long ago that you would not rely on today.
 - Language for lessons:
 - Typical session length:
 - Kinds of example that help (code, geometry, numbers, analogies):
+- Own notes (none, or where and how they are kept):
 
 ## What the professor has noticed
 - General patterns in how this learner learns, across subjects.

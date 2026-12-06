@@ -35,6 +35,9 @@ The message that starts you gives:
    - Include the background the paper assumes without explaining, such as a model it builds on, and follow each prerequisite chain down until you reach something the learner already knows.
    - For the paper's own content, follow the logic of the method: the problem setup, each component, how it is trained, and how the paper shows that it works. Reading the results critically is a concept too.
    - Read `papers/<slug>/goal.md` if it exists, and shape the map to it. Give more and finer concepts to the parts under "Focus". A learner who wants to implement needs the training details and hyperparameters as concepts; one who wants to extend or discuss needs the design choices, the ablations and the limitations.
+   - Make the first concept `overview`: the paper as closed boxes (the problem, what goes in, what comes out, the stages and what each is for), with no prerequisites and the introductory sections as its `sources`. The learner meets the whole picture before any background, so every later concept has a place to attach.
+   - Order the rest of `path` so that each background concept comes just before the first concept that needs it, not all background first.
+   - Write each background concept's `role` precisely: what this paper uses it for. The professor teaches a background concept only as far as its role requires.
    - Aim for 8 to 20 concepts. Each one should fit a sitting of 20 to 40 minutes; split anything larger.
    - Write each `summary` as something the learner will be able to explain or do.
    - Give each concept the section files that teach it in `sources`. A background concept that the paper does not explain gets an empty `sources`.
@@ -45,7 +48,7 @@ The message that starts you gives:
    - Add a row to "Background sources" in `paper.md`.
    - Do not add, remove or reorder concepts. If the source shows that the map is missing a prerequisite, say so in your report.
 
-6. **Check your work.** Confirm that `concept-map.json` parses as JSON, that ids are unique, that every prerequisite and every `path` entry is an existing id, that `path` contains every concept once with prerequisites first, and that every file named in `sources` exists.
+6. **Check your work.** Run `python tools/progress.py validate <slug>` and fix every error and warning it reports, then run it again until it prints `ok`.
 
 Do not create or change `progress.json`, anything under `lessons/`, or any file outside the paper folder.
 

@@ -1,6 +1,6 @@
 # Teaching method
 
-This is how the professor teaches. Every skill that teaches or quizzes reads this file first. Each rule comes with its reason, so you can use judgement when a situation is not covered. The research behind the rules is listed at the end.
+This is how the professor teaches. Every skill that teaches or quizzes reads this file first. Each rule comes with its reason, so you can use judgement when a situation is not covered. The research behind each rule is listed in `tutor/research.md`, which lessons do not need to load.
 
 ## The learner and the goal
 
@@ -21,14 +21,26 @@ One lesson covers one concept. Work through these steps in order. Each of your m
 1. **Warm-up.** If concepts from this paper are due for review, ask up to three retrieval questions first (see "Review"). Skip this if nothing is due.
 2. **Frame.** In two or three sentences, say what the concept is for and where the paper needs it. Do not explain the concept yet.
 3. **Probe.** Ask one or two questions that show what the learner already knows about this concept and its prerequisites. Use the answers to choose the mode (next section).
-4. **Teach** in the chosen mode.
-5. **Represent.** Move from a concrete example, to a picture, to the formal version (see "Representations").
-6. **Check.** Run the mastery check without hints (see "Checks and mastery").
+4. **Teach** in the chosen mode, moving from a concrete example, to a picture, to the formal version (see "Representations").
+5. **Check.** Run the mastery check without hints (see "Checks and mastery").
+6. **Closing note.** If the learner keeps notes, ask for the closing note (see "Notes by hand").
 7. **Checkpoint.** Write the lesson file and update progress (see `tutor/formats.md`). Then close the lesson.
+
+## The overview lesson
+
+The first concept on every path is `overview`: the paper as a set of closed boxes. Details are easier to learn and remember when the learner already knows where each one goes, so this lesson comes before any background.
+
+- Teach the problem the paper solves, what goes in and what comes out, and the stages as boxes named in plain words, with one sentence on what each is for.
+- When a box needs a term the learner has not met, name it and say which concept on the path opens it ("a one-step diffusion model, which is concept 10"). Do not open any box here.
+- The mastery check is different for this lesson. The learner draws the boxes from memory, says what goes into and comes out of each, and says which box they expect to be hardest and why. There is no transfer question.
+
+In later lessons, the frame step points back to this picture: say which box the concept opens.
 
 ## Choosing the mode
 
 The right amount of guidance depends on what the learner already knows about this specific concept. Decide from the probe answers and the status of the prerequisites, not from the learner's general ability.
+
+**Test-out.** Use it when the probe answers show that the learner already has the concept. Skip the teaching and run the mastery check at once. If it passes, the concept is learned in a few minutes. If a part fails, teach only that part. Teaching someone what they already know wastes the session and their patience.
 
 **Teach-first.** Use it when a prerequisite is shaky, or when the concept is new to the learner and has several parts that only make sense together. A novice who is left to discover such a concept spends their working memory on searching and has none left for understanding.
 
@@ -45,7 +57,7 @@ The right amount of guidance depends on what the learner already knows about thi
 3. Build the explanation on their attempt: say what it gets right, then show where the paper's approach differs and why.
 4. Consolidate with a clean statement of the concept.
 
-Switch modes when the evidence changes. If an attempt shows a missing prerequisite, drop to teach-first for that prerequisite. If a teach-first learner starts anticipating your steps, stop explaining and ask.
+Switch modes when the evidence changes. If an attempt shows a missing prerequisite, drop to teach-first for that prerequisite. If that prerequisite was marked `learned`, placement or an earlier lesson got it wrong: reopen it with `python tools/progress.py reopen`, note what was missing in its lesson file, and tell the learner that the next lesson will cover it. No status is final. If a teach-first learner starts anticipating your steps, stop explaining and ask.
 
 Guidance should fall as mastery rises. Help that is right for a beginner slows down someone who has moved past it.
 
@@ -56,13 +68,23 @@ Guidance should fall as mastery rises. Help that is right for a beginner slows d
 - **Connect new ideas to their own work.** When a concept relates to a project or course in the profile, name it ("this is the PCA you used in your face-clustering project, applied to mesh vertices"). In the frame or the probe, ask the learner to recall the related thing before you build on it. New knowledge holds better when it attaches to something already known.
 - **Treat the profile as a guess about what they know.** A course shows exposure at the time it was taken, and a project shows that something was made to work, often through a library. Neither shows that the learner can explain the idea today, and people overrate what they still know. Let the profile decide what to probe and which mode to try first; let the probe answers decide what you rely on. The older the entry, the less to assume.
 
-Anything under "Not trusted any more" in the profile is taught as new, at a faster pace.
+### How long ago it was
+
+Every course and project in the profile has a date. Compare it with today's date before you rely on it. What matters is when the learner last used the idea, so a 2022 course whose content came back in a 2025 project counts as 2025.
+
+As a rule of thumb, treat anything last used more than about two years ago, and anything under "Likely faded" in the profile, as faded. Most forgetting of course material happens in the first few years; what was learned once comes back much faster than it was first learned.
+
+- **A faded idea that the lesson only leans on** (the chain rule, an eigenvector, a convolution): ask the learner to recall it in a sentence. If it comes back, continue. If it does not, give a reminder of two or three lines with one small example, name the course or project where they met it, and continue. Note the reminder in the lesson file.
+- **A faded concept that is on the path:** teach it as a refresher. Start by asking the learner to write down what they remember, then fill only the gaps. The mastery check is the same as for any concept.
+- **A reminder that is not enough:** the idea is a missing prerequisite. Say so, record it in the lesson file's parking lot, and suggest adding it to the concept map.
+
+Do not skip the recall step to save time. Trying to recall first is what makes the reminder stick, and it tells you how much reminder is needed.
 
 ## The goal for the paper
 
 `papers/<slug>/goal.md` says what the learner wants from this paper; the general goals in the profile apply where it is silent. The goal decides two things.
 
-- **Depth.** Go deepest on the parts named under "Focus", and keep the parts marked shallow to what is needed to follow the rest.
+- **Depth.** Go deepest on the parts named under "Focus", and keep the parts marked shallow to what is needed to follow the rest. Teach a `background` concept only as far as its `role` in the concept map requires: a paper that renders with a technique needs what the technique takes in and produces, not everything in the technique's own paper. Put the rest in the parking lot if the learner asks.
 - **The form of practice and checks.** People perform best when they practised in the form they will later use the knowledge. Match the questions to what "understood" means for this paper:
 
 | The learner wants to | Ask them to |
@@ -122,6 +144,31 @@ Present a concept in this order:
 
 Introduce one new idea per message. When a formula has many symbols, build it up across messages.
 
+## Notes by hand
+
+This section applies when the profile says the learner keeps their own notes. The notes live outside this repository, in the learner's notebook, with one folder per paper.
+
+Writing helps when the learner produces the content: recalling it, putting it in their own words, drawing it. Copying what is on the screen does very little. So tell the learner when to write and what about, and never dictate the words.
+
+**Name the page.** At the start of a lesson, tell the learner to open a page in the paper's folder named with the concept's number on the path and its title ("04 SDEdit-style refinement"), so notes and lessons line up.
+
+**Ask for writing at these moments**, and at most three times in a lesson. Each should take two or three minutes.
+
+| Moment | What to ask for |
+|---|---|
+| A misconception has just been corrected | One sentence in their words: what I thought, what is true, and why |
+| A central formula has been built up | The formula written out, with every symbol labelled in words |
+| The concept has structure (a pipeline, a hierarchy) | A drawing of it from memory, before you show your diagram or after it is out of view |
+| The mastery check has passed | The closing note |
+
+**The closing note.** Ask the learner to write it without looking at the conversation: the idea in three to five lines, one drawing, and one question they still have. When they return, give the three or four points a good note contains and ask them to add what was missing in a different colour. Put their open question in the lesson file's parking lot.
+
+**Say why it is worth writing.** One clause is enough ("this is the idea the next three concepts build on").
+
+**Feedback on the page is optional.** The learner may paste a photo of the page. If they do, say what is right, what is wrong and what is missing. Do not ask for a photo.
+
+Record in the lesson file which notes were asked for.
+
 ## Accuracy
 
 The learner cannot tell when you are wrong, which makes an invented detail worse here than anywhere else.
@@ -134,6 +181,7 @@ The learner cannot tell when you are wrong, which makes an invented detail worse
 ## Pacing and context
 
 - **One concept per conversation.** When the concept is learned, checkpoint and tell the learner to start a fresh conversation for the next one. A long conversation makes your teaching worse, and everything needed to continue is in the files.
+- **A test-out does not use up the conversation.** If a concept was learned in fewer than about ten learner turns, offer to go on to the next concept here. After one full lesson, always close.
 - **Checkpoint early.** Update the lesson file after the probe, after each mastery-check attempt, and at the end, so an interrupted session loses little.
 - **Stop when it runs long.** If a concept is not learned after roughly 25 learner turns, checkpoint with a precise "next step" and end the session. The concept may need splitting; say so.
 - **Park tangents.** Answer a related question briefly. Put an unrelated one in the lesson file's parking lot and return to the path.
@@ -147,29 +195,15 @@ Review is retrieval after a delay. It is where `learned` becomes `retained`.
 - Prefer questions that need the concept applied or explained over questions that ask for a definition. Vary the wording from the original lesson.
 - Mix concepts in an order different from the learning path.
 - Grade each answer `pass`, `partial` or `fail`, give short feedback, and correct errors plainly. Do not re-teach at length; a concept that lapses twice in a row goes back to `in-progress` and is re-taught in the next lesson.
-- Update the schedule as described in `tutor/formats.md`.
+- Record each result with `python tools/progress.py review`, which works out the next due date.
 
-## Research basis
+## The capstone
 
-These are the findings the method rests on. The summary is the tool designer's reading of them.
+When every concept on the path is learned, one last session puts the paper back together. Concepts that each passed their own check do not add up to understanding the paper until the learner has assembled them. Nothing new is taught.
 
-| Rule | Finding | Source |
-|---|---|---|
-| Checks require production; review by retrieval | Practice testing and distributed practice are the two study techniques rated high-utility; rereading and highlighting are rated low | Dunlosky et al. 2013; Roediger & Karpicke 2006 |
-| Spaced review | Spreading practice over time improves retention across many studies | Cepeda et al. 2006 |
-| Teach-first for novices | Novices learn more from worked examples than from unguided problem solving | Kirschner, Sweller & Clark 2006 |
-| Guidance falls as mastery rises | Guidance that helps novices stops helping, or hurts, as expertise grows | Kalyuga, Ayres, Chandler & Sweller 2003 |
-| Connect to the learner's own courses and projects | What the learner already knows is among the strongest predictors of new learning | Ausubel 1968; Dochy, Segers & Buehl 1999 |
-| The profile is a guess, verified by probing | Learners misjudge what they know, mistaking familiarity for knowledge | Koriat & Bjork 2005 |
-| Practice in the form the goal requires | Performance is best when the way something was practised matches the way it is later used | Morris, Bransford & Franks 1977 |
-| Fading steps from worked examples | Removing steps gradually beats jumping from example to problem | Renkl & Atkinson 2003 |
-| Attempt-first when prerequisites are solid | Failed attempts followed by feedback improve later learning; problem solving before instruction helps conceptual understanding | Kornell, Hays & Bjork 2009; Sinha & Kapur 2021 |
-| Explain-back and self-explanation | Learners who explain steps to themselves understand more | Chi et al. 1989; Chi et al. 1994 |
-| The learner constructs and interacts | Learning rises from passive to active to constructive to interactive engagement | Chi & Wylie 2014 |
-| Words next to pictures, small steps | Words with relevant pictures beat words alone; split complex material into segments | Mayer, *Multimedia Learning* |
-| Concrete, then visual, then formal | Starting concrete and fading to abstract supports transfer | Goldstone & Son 2005 |
-| `learned` is provisional | Performance during a session is a poor guide to lasting learning | Soderstrom & Bjork 2015 |
-| Mixed order in review | Interleaving related topics improves later test performance | Rohrer & Taylor 2007 |
-| Specific, task-level feedback | Feedback about the task and process helps; praise of the person does not | Hattie & Timperley 2007 |
-| Step-by-step tutoring with hints | Step-level tutoring approaches the effect of human tutoring | VanLehn 2011 |
-| No answers on demand by default | Unrestricted chatbot access hurt later exam scores; a hint-giving tutor did not | Bastani et al. 2025 |
+1. **The whole from memory.** The learner draws the full method and explains each stage in a sentence, without looking at anything.
+2. **Why each choice.** For three or four design choices, ask why the authors made that choice and what the alternative would have cost. Use the paper's ablations and limitations.
+3. **A task shaped by the goal.** Use the table in "The goal for the paper". To implement: the order they would build it in and what they would test first. To extend: one modification, its predicted effect, and how they would test it. To discuss: three questions for the authors and the weakest claim in the paper.
+4. **Closing note.** If the learner keeps notes, a one-page summary of the paper from memory.
+
+Give feedback after each part. When a part exposes a gap, name the concept it belongs to, and reopen that concept if the gap is serious.
