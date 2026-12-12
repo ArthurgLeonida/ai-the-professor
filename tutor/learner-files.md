@@ -6,7 +6,7 @@ The files under `learner/`. They are read and written when the profile is built 
 
 ```
 learner/
-├─ profile.md            short summary, loaded in every lesson
+├─ profile.md            preferences, goals and general observations for teaching
 ├─ background.md         detailed record, read only when a paper is set up
 ├─ sources/              the learner's own files: course lists, transcripts, a CV
 ├─ profile.template.md   the blank profile (tracked by git)
@@ -17,7 +17,11 @@ Everything except the template and the README is personal and ignored by git. No
 
 ## learner/profile.md
 
-The learner's background, goals and preferences, in the sections of `profile.template.md`. Keep it under about 60 lines. `/profile` and `/new-paper` create it from the template when it is missing.
+Use the sections in `profile.template.md` and keep the profile under about 60 lines. `professor profile` and `professor new-paper` create it from the template when it is missing.
+
+- Every guide includes General goals, Preferences and What the professor has noticed when present.
+- Lesson guides also include Background in your own words, Formal study, Applied experience and Likely faded. Keep dates and distinguish writing an implementation from using a library.
+- Keep observations concise, general and useful for teaching. Consolidate recurring patterns, preserve explicit preferences and keep paper-specific examples in the lesson files. Raw sources and the detailed background file stay out of the guide.
 
 ## learner/sources/local-projects.md
 

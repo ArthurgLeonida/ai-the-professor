@@ -7,10 +7,36 @@
 !/learner/README.md
 !/learner/profile.template.md
 
-# Personal Claude Code settings for this machine.
+# Local client configuration and state. Share only the Codex reader definitions.
+CLAUDE.local.md
 /.claude/settings.local.json
+/.claude/worktrees/
+/.codex/*
+!/.codex/agents/
+/.codex/agents/*
+!/.codex/agents/*.toml
+
+# Private inputs, backups and Anki exports copied outside the study folders.
+*.pdf
+*.zip
+*.anki2
+*.apkg
+*.colpkg
+
+# Local environment and keys.
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Synthetic fixtures left by an interrupted test run
+/tests/.test-papers-*/
 
 # Python
+.venv/
+venv/
 __pycache__/
 *.pyc
 

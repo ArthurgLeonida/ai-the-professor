@@ -1,0 +1,336 @@
+import contextlib
+import io
+import json
+import shutil
+import sys
+import unittest
+from unittest.mock import patch
+
+from tests import paper_root
+from tools import progress
+
+
+class ProgressTests(unittest.TestCase):
+    def setUp(self):
+        self.root = paper_root(self)
+        papers = patch.object(progress, "PAPERS", self.root)
+        papers.start()
+        self.addCleanup(papers.stop)
+        self.folder = self.root / "sample"
+        self.folder.mkdir()
+        self.file = self.folder / "progress.json"
+        ids = ["overview", "basis", "method", "result"]
+        self.data = {
+            "paper": "sample", "title": "Sample", "path": ids,
+            "concepts": [dict(id=key, title=key, summary="Explain", role="Build",
+                              kind="background" if key == "basis" else "paper",
+                              prerequisites=ids[max(0, i-1):i], sources=[])
+                         for i, key in enumerate(ids)]
+        }
+        self.write("concept-map.json", self.data)
+
+    def write(self, name, obj):
+        (self.folder / name).write_text(json.dumps(obj), encoding="utf-8")
+
+    def run_cli(self, *args, day=1, error=None):
+        out, err = io.StringIO(), io.StringIO()
+        before = self.file.read_bytes() if self.file.exists() else None
+        argv = ["progress.py", *args, "--date", f"2026-01-{day:02}"]
+        with patch.object(sys, "argv", argv), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            if error:
+                with self.assertRaises(SystemExit) as caught:
+                    progress.main()
+                self.assertNotEqual(caught.exception.code, 0)
+                self.assertIn(error, err.getvalue() + out.getvalue())
+                self.assertEqual(before, self.file.read_bytes() if self.file.exists() else None)
+            else:
+                progress.main()
+        return out.getvalue()
+
+    def status(self, day=1):
+        return json.loads(self.run_cli("status", "sample", "--json", day=day))
+
+    def learn(self, key="overview", **kwargs):
+        self.run_cli("learned", "sample", key, "--evidence", "independently", **kwargs)
+
+    def entry(self):
+        return json.loads(self.file.read_text(encoding="utf-8"))["concepts"]["overview"]
+
+    def test_setup_resume_placement_and_legacy(self):
+        self.assertEqual(self.status()["setup"], "incomplete")
+        self.run_cli("init", "sample", "--placement")
+        self.run_cli("finish-setup", "sample", error="basis")
+        self.run_cli("start", "sample", "overview", error="placement")
+        self.run_cli("learned", "sample", "basis", "--placement", "--evidence", "solved")
+        self.run_cli("init", "sample")
+        self.assertEqual(self.status()["placed"], ["basis"])
+        self.run_cli("finish-setup", "sample")
+        self.assertEqual(self.status()["next_due"], "2026-01-08")
+        self.assertEqual(self.status()["next"], "overview")
+        old = json.loads(self.file.read_text())
+        del old["setup"]
+        self.write("progress.json", old)
+        self.assertEqual(self.status()["setup"], "ready")
+        self.assertEqual(json.loads(self.run_cli("status", "--json")), [self.status()])
+
+    def test_placement_prediction(self):
+        self.run_cli("init", "sample", "--placement")
+        self.run_cli("note", "sample", "basis", "--evidence", "private")
+        self.run_cli("finish-setup", "sample")
+        self.learn()
+        self.assertNotIn("private", str(self.status()))
+        self.assertNotIn("private", self.run_cli("status", "sample"))
+        self.assertIn("private", self.run_cli("context", "sample", "basis"))
+
+    def test_consecutive_failures(self):
+        self.run_cli("init", "sample")
+        self.learn()
+        for day, grade in enumerate(("fail", "partial", "fail"), 2):
+            self.run_cli("review", "sample", "overview", grade, day=day)
+        self.assertEqual(self.entry()["review"]["lapses_in_a_row"], 1)
+        self.run_cli("review", "sample", "overview", "fail", day=5)
+        self.assertEqual(self.entry()["status"], "in-progress")
+        self.assertNotIn("review", self.entry())
+        self.assertEqual(self.status(5)["reason"], "resume")
+
+    def test_duplicate_reviews_and_mastery(self):
+        self.run_cli("init", "sample")
+        self.learn()
+        self.run_cli("review", "sample", "overview", "pass", error="not due")
+        self.run_cli("review", "sample", "overview", "pass", day=2)
+        self.run_cli("review", "sample", "overview", "pass", day=2, error="not due")
+        self.learn(day=2, error="reopen")
+        self.assertEqual(self.entry()["status"], "retained")
+        self.assertEqual(self.entry()["review"]["due"], "2026-01-05")
+
+    def test_prerequisites_and_capstone(self):
+        self.run_cli("init", "sample")
+        self.run_cli("start", "sample", "method", error="prerequisites")
+        self.learn("method", error="prerequisites")
+        self.run_cli("session", "sample", "capstone", error="finish")
+        for key in self.data["path"]:
+            self.run_cli("start", "sample", key)
+            self.learn(key)
+        self.assertEqual(self.status()["action"], "capstone")
+        self.assertEqual(self.status(2)["action"], "review")
+        self.run_cli("session", "sample", "capstone", "--outcome", "gap")
+        self.assertEqual(self.status()["action"], "wait")
+        self.run_cli("reopen", "sample", "method", "--evidence", "gap")
+        self.run_cli("reopen", "sample", "basis", "--evidence", "gap")
+        self.assertEqual(self.status()["next"], "basis")
+        self.learn("basis")
+        self.learn("method")
+        self.assertEqual(self.status()["action"], "capstone")
+
+    def test_warmup_threshold(self):
+        self.run_cli("init", "sample")
+        for key in self.data["path"][:3]:
+            self.learn(key)
+        self.assertEqual(self.status(2)["action"], "learn")
+        self.assertEqual(len(self.status(2)["due"]), 3)
+        self.learn("result")
+        self.assertEqual(self.status(2)["command"], "professor review sample")
+
+    def test_brief_status_bounds_backlog_and_preserves_full_report(self):
+        def brief(*slug):
+            return json.loads(self.run_cli("status", *slug, "--brief", day=2))
+
+        self.assertEqual(brief("sample")["setup"], "incomplete")
+        for n in range(6):
+            key = f"extra-{n}"
+            self.data["path"].append(key)
+            self.data["concepts"].append(dict(self.data["concepts"][0], id=key))
+        self.write("concept-map.json", self.data)
+        self.run_cli("init", "sample")
+        for key in self.data["path"]:
+            self.learn(key)
+        full = self.status(2)
+        short = brief("sample")
+        self.assertEqual(short["command"], "professor review sample")
+        self.assertEqual(short["due_count"], 10)
+        self.assertEqual(short["due"], full["due"][:8])
+        self.assertNotIn("path", short)
+        self.assertEqual(brief(), [short])
+        self.assertEqual(self.status(2), full)
+
+    def test_delayed_reviews_are_read_only_and_opt_in(self):
+        self.run_cli("init", "sample")
+        self.run_cli("learned", "sample", "basis", "--placement", "--evidence", "private")
+        self.learn()
+        for day, result in ((2, "partial"), (3, "pass"), (6, "pass")):
+            self.run_cli("review", "sample", "overview", result, day=day)
+        self.run_cli("review", "sample", "basis", "fail", day=8)
+        snapshot = self.file.read_bytes()
+        with progress.progress_lock("sample"):
+            report = json.loads(self.run_cli("status", "sample", "--outcomes", day=8))
+            aggregate = json.loads(self.run_cli("status", "--outcomes", day=8))
+        self.assertEqual(aggregate, [report])
+        self.assertEqual(snapshot, self.file.read_bytes())
+        self.assertNotIn("private", str(report))
+        self.assertNotIn("path", report)
+        results = report.pop("delayed_reviews")
+        self.assertEqual(results["first"], {"pass": 0, "partial": 1, "fail": 1})
+        self.assertEqual(results["second"], {"pass": 1, "partial": 0, "fail": 0})
+        self.assertEqual(results["later"], results["second"])
+        self.assertEqual(results["excluded"], 0)
+        self.assertEqual(report, json.loads(self.run_cli("status", "sample", "--brief", day=8)))
+        self.assertNotIn("delayed_reviews", self.status(8))
+
+    def test_outcomes_require_a_delay_and_restart_after_relearning(self):
+        self.run_cli("init", "sample")
+        self.run_cli("session", "sample", "review", "--concept", "overview", "--outcome", "pass")
+        self.learn()
+        self.run_cli("session", "sample", "review", "--concept", "overview", "--outcome", "pass")
+        self.run_cli("review", "sample", "overview", "partial", day=2)
+        self.run_cli("reopen", "sample", "overview", "--evidence", "gap", day=2)
+        self.run_cli("session", "sample", "review", "--concept", "overview", "--outcome", "fail", day=3)
+        self.learn(day=4)
+        self.run_cli("session", "sample", "review", "--outcome", "ungraded", day=5)
+        self.run_cli("review", "sample", "overview", "pass", day=5)
+        report = json.loads(self.run_cli("status", "sample", "--outcomes", day=5))
+        self.assertEqual(report["delayed_reviews"]["first"], {"pass": 1, "partial": 1, "fail": 0})
+        self.assertEqual(sum(report["delayed_reviews"]["second"].values()), 0)
+        self.assertEqual(report["delayed_reviews"]["excluded"], 4)
+
+    def test_context_includes_only_the_selected_concept_and_prerequisite_states(self):
+        self.data["concepts"][1].update(role="Target role", sources=["sections/02.md"])
+        self.data["concepts"][2]["summary"] = "Unrelated material"
+        self.write("concept-map.json", self.data)
+        self.run_cli("init", "sample")
+        before = json.loads(self.run_cli("context", "sample", "basis"))
+        self.assertEqual(before["position"], 2)
+        self.assertEqual(before["prerequisites"], {"overview": "not-started"})
+        self.assertEqual(before["role"], "Target role")
+        self.assertEqual(before["sources"], ["sections/02.md"])
+        self.assertNotIn("Unrelated material", str(before))
+        self.learn()
+        self.run_cli("start", "sample", "basis")
+        after = json.loads(self.run_cli("context", "sample", "basis"))
+        self.assertEqual(after["prerequisites"], {"overview": "learned"})
+        self.assertEqual(after["status"], "in-progress")
+
+    def test_every_method_section_has_a_loading_path(self):
+        sections = progress.files.markdown_sections(progress.ROOT / "tutor" / "method.md")
+        automatic = set(progress.files.COMMON_RULES).union(*progress.files.MODE_RULES.values())
+        # Lessons and reviews consult the card criteria separately when enabled.
+        self.assertEqual(set(sections) - automatic, {"Flashcards"})
+
+    def test_guide_includes_adaptive_pacing_and_general_observations(self):
+        (self.root / "tutor").mkdir()
+        method = self.root / "tutor" / "method.md"
+        shutil.copyfile(progress.ROOT / "tutor" / "method.md", method)
+        (self.root / "learner").mkdir()
+        profile = self.root / "learner" / "profile.md"
+        profile.write_text("## Formal study\nOld classes\n## Preferences\nShort answers\n"
+                           "## What the professor has noticed\nDiagrams help", encoding="utf-8")
+        (self.folder / "goal.md").write_text("Implement it", encoding="utf-8")
+        (self.folder / "paper.md").write_text("## What the paper does\nOverview text\n"
+                                             "## Sections\nLong index", encoding="utf-8")
+        with patch.object(progress, "ROOT", self.root), progress.progress_lock("sample"):
+            for mode in ("learn", "review", "capstone"):
+                output = self.run_cli("guide", "sample", mode)
+                for included in ("Short answers", "Diagrams help", "Implement it", "## Pacing and context",
+                                 "25 learner replies", "20%", "35%", "50%", "No number alone ends a session",
+                                 "## Accuracy", "### Common grading rubric"):
+                    self.assertIn(included, output)
+                self.assertIn("## The learner and the goal", output)
+                self.assertEqual("Old classes" in output, mode == "learn")
+                for omitted in ("Long index", "## Flashcards"):
+                    self.assertNotIn(omitted, output)
+                self.assertEqual("## The capstone" in output, mode == "capstone")
+                self.assertEqual("## The lesson loop" in output, mode == "learn")
+                self.assertEqual("Overview text" in output, mode != "review")
+            profile.write_text("# Empty", encoding="utf-8")
+            self.assertIn("Preferences unavailable", self.run_cli("guide", "sample", "learn"))
+            method.write_text("## Accuracy\nA rule.", encoding="utf-8")
+            self.run_cli("guide", "sample", "learn", error="missing tutor/method.md sections")
+
+    def test_learn_loads_the_profile_summary_but_not_raw_history(self):
+        (self.root / "tutor").mkdir()
+        shutil.copyfile(progress.ROOT / "tutor" / "method.md", self.root / "tutor" / "method.md")
+        learner = self.root / "learner"
+        learner.mkdir()
+        (learner / "profile.md").write_text(
+            "## Background in your own words\nSelf taught\n## Formal study\nLinear algebra (2020)\n"
+            "## Applied experience\nBuilt a renderer (2025)\n## Likely faded\nMatrix products\n"
+            "## General goals\nImplement papers\n## Preferences\nShort examples\n"
+            "## What the professor has noticed\nDrawings help\n## Unrelated\nPrivate note",
+            encoding="utf-8")
+        (learner / "background.md").write_text("Full transcript", encoding="utf-8")
+        with patch.object(progress, "ROOT", self.root):
+            for mode in ("learn", "review", "capstone"):
+                with self.subTest(mode=mode):
+                    guide = self.run_cli("guide", "sample", mode)
+                    for entry in ("Self taught", "Linear algebra (2020)", "Built a renderer (2025)",
+                                  "Matrix products"):
+                        self.assertEqual(entry in guide, mode == "learn")
+                    for entry in ("Implement papers", "Short examples", "Drawings help"):
+                        self.assertIn(entry, guide)
+                    self.assertNotIn("Private note", guide)
+                    self.assertNotIn("Full transcript", guide)
+                    self.assertEqual(guide.count("## The learner and the goal\n"), 1)
+
+    def test_guide_reads_paper_template_and_legacy_background_headings(self):
+        (self.root / "tutor").mkdir()
+        shutil.copyfile(progress.ROOT / "tutor" / "method.md", self.root / "tutor" / "method.md")
+        formats = (progress.ROOT / "tutor" / "formats.md").read_text(encoding="utf-8")
+        template = formats.split("## paper.md\n", 1)[1].split("```markdown\n", 1)[1].split("```", 1)[0]
+        current = "Limits of background coverage"
+        legacy = "Background the paper assumes but does not explain"
+        self.assertIn("## " + current + "\n", template)
+        paper = self.folder / "paper.md"
+        with patch.object(progress, "ROOT", self.root):
+            for heading in (current, legacy):
+                paper.write_text(template.replace(current, heading) + "Missing proof\n", encoding="utf-8")
+                for mode in ("learn", "review", "capstone"):
+                    with self.subTest(heading=heading, mode=mode):
+                        guide = self.run_cli("guide", "sample", mode)
+                        self.assertEqual("Missing proof" in guide, mode != "review")
+                        self.assertNotIn("## Background sources", guide)
+            paper.write_text(f"## {current}\nGap A\n## {legacy}\nGap B\n", encoding="utf-8")
+            guide = self.run_cli("guide", "sample", "learn")
+            self.assertIn("Gap A", guide)
+            self.assertIn("Gap B", guide)
+
+    def test_invalid_map_schedule_and_lock(self):
+        self.run_cli("validate", "sample")
+        self.run_cli("init", "sample")
+        with progress.progress_lock("sample"):
+            self.learn(error="lock")
+        self.learn()
+        raw = json.loads(self.file.read_text())
+        raw["concepts"]["overview"]["review"]["due"] = "bad"
+        self.write("progress.json", raw)
+        for command in ("validate", "status"):
+            self.run_cli(command, "sample", error="invalid review due")
+        del raw["concepts"]["overview"]["review"]
+        self.write("progress.json", raw)
+        self.run_cli("validate", "sample", error="missing review")
+        for dep in ("basis", "method"):
+            self.data["concepts"][1]["prerequisites"] = [dep]
+            self.write("concept-map.json", self.data)
+            self.run_cli("validate", "sample", error="prerequisite")
+        self.run_cli("validate", "../sample", error="slug")
+
+    def test_compact_context_and_validation(self):
+        self.run_cli("init", "sample")
+        lessons = self.folder / "lessons"
+        lessons.mkdir()
+        file = lessons / "overview.md"
+        file.write_text("## Checkpoint\n- Stage: probe", encoding="utf-8")
+        self.run_cli("validate", "sample", error="Next step")
+        file.write_text("## Checkpoint\n" + "\n".join(f"- {name}: item" for name in
+                        progress.files.CHECKPOINT) + "\n## Names used\n- name\n## Misconceptions\n"
+                        "- [open] wrong\n- [resolved] old\n## Session log\nbig history", encoding="utf-8")
+        self.write("questions.json", [{"question": "why?", "targets": ["oops"]}])
+        self.run_cli("validate", "sample", error="targets")
+        self.write("questions.json", [{"question": "why?", "targets": ["overview", "method"],
+                                       "resolved": {"method": "answer"}}])
+        self.run_cli("validate", "sample")
+        result = json.loads(self.run_cli("context", "sample", "overview"))
+        self.assertEqual(result["open"], ["- [open] wrong"])
+        self.assertEqual(result["questions"], ["why?"])
+        self.assertNotIn("big history", str(result))
+        self.assertEqual(json.loads(self.run_cli("context", "sample", "method"))["questions"], [])
+        (self.folder / "flashcards.md").write_text("### unknown\n", encoding="utf-8")
+        self.run_cli("validate", "sample", error="unknown concept")

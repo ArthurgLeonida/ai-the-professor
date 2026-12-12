@@ -1,104 +1,100 @@
 # AI the Professor
 
-A personal professor for research papers, running inside Claude Code on your Claude subscription. It teaches one concept at a time, makes you answer questions before it moves on, and brings concepts back for review days later.
+Study a research paper one concept at a time in Claude Code or Codex. The tutor asks you to explain ideas, apply them to unfamiliar cases and recall them days later. Lessons, reviews and goals live in your local project. There is no separate tutor server or API integration.
 
-## Requirements
+## Start here
 
-- Claude Code (the VS Code extension or the desktop app), signed in with a Claude subscription. No API key.
-- Python 3.9 or later on your PATH, for the small script that keeps your progress and review dates.
+For a new setup, clone the project once.
 
-## Quick start
-
-1. Open this folder in Claude Code.
-2. Build your profile, so lessons start at your level and connect to your own work. Put transcripts, course lists or a CV in `learner/sources/`, then run:
-   ```
-   /profile <github-username> <portfolio-url>
-   ```
-   Both arguments are optional. See [learner/README.md](learner/README.md).
-3. Start a new conversation and set up a paper:
-   ```
-   /new-paper C:\path\to\paper.pdf
-   ```
-   The professor asks what you want from the paper, reads it, builds a concept map, and checks what you already know. Reading takes several minutes. Stay in that conversation until it says setup is finished.
-4. If the paper builds on something it does not explain, add that source too:
-   ```
-   /add-source <slug> C:\path\to\other-paper.pdf
-   ```
-5. Start a new conversation and take the first lesson, an overview of the whole paper:
-   ```
-   /learn <slug>
-   ```
-6. After each lesson, start a new conversation and run `/learn <slug>` again. Run `/status` whenever you are not sure what to do next.
-
-## Commands
-
-| Command | What it does |
-|---|---|
-| `/status [slug]` | Shows your progress, the reviews due today, and the next command to run |
-| `/profile [github-username] [portfolio-url]` | Builds your profile from files in `learner/sources/`, your GitHub projects, your portfolio and local project folders |
-| `/new-paper <pdf or arXiv URL> [slug]` | Sets up a paper: your goal for it, sections, concept map, placement questions |
-| `/add-source <slug> <pdf or arXiv URL>` | Attaches an extra source for background the paper assumes |
-| `/learn [slug] [concept]` | Teaches the next concept, resumes an unfinished one, or runs the capstone at the end |
-| `/review [slug]` | Quizzes you on the concepts that are due |
-| `/visualize [slug] <what>` | Draws a mind map or diagram |
-
-## How a paper is learned
-
-1. **Overview.** The first lesson shows the paper as closed boxes: the problem, what goes in, what comes out, and what each stage is for.
-2. **One concept per lesson.** Background concepts come just before the part of the paper that needs them, and only as deep as the paper requires. If you already know a concept, the lesson becomes a short check and moves on.
-3. **Reviews.** Each concept comes back after 1 day, then 3, 7, 16 and so on. A concept counts as retained only after you pass a review at least a day later.
-4. **Capstone.** When every concept is learned, one last session has you rebuild the whole method from memory, explain the design choices, and do a task shaped by your goal.
-
-## A good routine
-
-- **One concept per conversation.** Start a new conversation (`/clear`) before every `/learn` and `/review`. Long conversations make the teaching worse, and nothing is lost: everything is saved to files.
-- **Start with `/status`.** It tells you whether to review or learn today.
-- **Try before you ask for the answer.** The professor will give you the answer if you insist. A wrong attempt first makes the answer stick better.
-- **Write when the professor asks.** If your profile says you keep notes, the professor names the page and tells you when to write or draw something from memory.
-
-It will feel slower than reading an explanation. That effort is what makes it last.
-
-## How it works
-
-- **The method** is in [tutor/method.md](tutor/method.md), and the research behind each rule is in [tutor/research.md](tutor/research.md). Edit the method to change how the professor teaches.
-- **Your state** is in files, described in [tutor/formats.md](tutor/formats.md). Each paper has your goal for it, a concept map, your progress, and a lesson record per concept under `papers/<slug>/`.
-- **Your profile** is in `learner/profile.md`, built by `/profile`. The professor uses it to connect new ideas to your own work, checks dates to see what may have faded, and still asks before relying on anything.
-- **Papers stay separate.** A conversation loads one paper's files and nothing from any other.
-- **Your papers and profile stay on your machine.** Both folders are ignored by git.
-
-## Flashcards in Anki (optional)
-
-The professor can add flashcards to Anki for you. It proposes a card only for something you were weak on in the lesson, that matters for your goal, and that is small enough for a card. That is at most three per lesson and usually none, and you accept, edit or reject each one.
-
-Setup, once:
-
-1. Install [Anki](https://apps.ankiweb.net) on this computer.
-2. In Anki, open Tools > Add-ons > Get Add-ons and enter the code `2055492159` (AnkiConnect). Restart Anki.
-3. Say in `learner/profile.md`, under Preferences, that you use Anki flashcards.
-4. To study on a phone or tablet, sync Anki with a free AnkiWeb account and install the Anki app there.
-
-Keep Anki open during lessons. If it is closed, the cards wait in `papers/<slug>/flashcards.md` and are sent the next time a lesson or review adds cards with Anki open. Cards land in the deck `Professor::<slug>`.
-
-## Seeing diagrams and equations
-
-In the VS Code extension, LaTeX renders in the chat panel. Mermaid diagrams render when the setting `claudeCode.newLook` is turned on in your user settings, followed by "Developer: Reload Window". If a diagram appears as a block of code, that setting is off.
-
-## Folder map
-
-```
-.claude/
-  skills/            the seven commands
-  agents/            readers for PDFs and for your own background, each in a separate context
-  output-styles/     the professor's voice
-  settings.json      makes the professor the default style
-tutor/               teaching method, research basis and file formats
-tools/               progress.py keeps progress and review dates; anki.py sends flashcards to Anki
-papers/<slug>/       one folder per paper
-learner/             your profile, background and source files
+```sh
+git clone https://github.com/ArthurgLeonida/ai-the-professor.git
+cd ai-the-professor
 ```
 
-## Roadmap
+Open the **same local folder** in either client. Sign in to that client, review its workspace trust prompts and allow local file edits for sessions you want saved. Have Python 3.9 or newer on your PATH. On Windows check with `python --version` in PowerShell.
 
-- **Phase 1 (this version):** the professor, the seven commands, file-based memory, diagrams in chat.
-- **Phase 2:** a local viewer app for mind maps, interactive demos and progress.
-- **Phase 3:** a shared concept library, so a concept learned for one paper counts for the next.
+If you already have a paper, start a new chat and send **`professor status`**. Follow the recommended command. You can switch assistants at a checkpoint. Close or pause the previous session before writing in the other one. A separate clone, worktree or hosted environment will not automatically contain the ignored study files.
+
+### First paper
+
+1. Optionally place a course list, CV or transcripts in `learner/sources/` and send `professor profile`. You can also give it a public GitHub username, portfolio URL or local project path. See [learner setup](learner/README.md).
+2. In a new chat send `professor new-paper "C:\Papers\My Paper.pdf" my-paper` or use an arXiv URL. Describe your goals. An isolated reader builds the sections and concept map. Stay for the placement questions. If interrupted, use `professor new-paper --resume my-paper`.
+3. Add an important background source with `professor add-source my-paper "C:\Papers\Background.pdf"` when needed.
+4. In a fresh chat send `professor learn my-paper`. Start another chat when the tutor pauses or finishes a concept. The first lesson gives the big picture.
+
+### Chat commands
+
+Type these in the assistant's chat. In examples, replace `my-paper` with your paper's short folder name.
+
+| Portable command | Claude Code | Codex skill | Purpose |
+|---|---|---|---|
+| `professor status [slug] [--outcomes]` | `/status` | `$professor status` | Review dates, next action and optional delayed review results |
+| `professor profile [username] [url]` | `/profile` | `$professor profile` | Build or refresh your profile |
+| `professor new-paper <pdf-or-url> [slug]` | `/new-paper` | `$professor new-paper` | Set up a paper |
+| `professor add-source <slug> <pdf-or-url> [concept ...]` | `/add-source` | `$professor add-source` | Attach background reading |
+| `professor learn [slug] [concept]` | `/learn` | `$professor learn` | Start, resume or take the capstone |
+| `professor review [slug]` | `/review` | `$professor review` | Review up to eight due concepts |
+| `professor visualize [slug] <topic>` | `/visualize` | `$professor visualize` | Draw and save a diagram |
+
+For example, send `/learn my-paper` in Claude Code or `$professor learn my-paper` in Codex. Both understand `professor learn my-paper` and plain requests like “Continue my lesson on my-paper.” You can answer the tutor directly during a lesson.
+
+Append the same arguments to a shortcut. Use the portable command if a client reserves a slash command or the skill picker is unavailable. A slug uses lowercase letters, numbers and hyphens.
+
+## Learning routine
+
+- Try before requesting help. A concept qualifies as learned after an independent explanation, a new application and a connection to the paper. If you need help on an essential point, the tutor checks it again with a different case.
+- A lesson starts with up to three due reviews. With a larger backlog, run a review session first. The schedule advances through 1, 3, 7, 16, 35, 75 and 150 days. A delayed pass earns retained status. A partial keeps the interval. Two consecutive failures reopen the lesson.
+- Keep working through a useful exercise or mastery check. Around 25 learner replies the tutor looks for a natural break. It can keep going, or pause earlier if you are tired or it starts losing the thread. Where available, context usage helps guide that decision. You can ask to stop at any time.
+- When the tutor pauses, open a **new chat in the same folder** and send the suggested resume command. If you just finished a concept, use `professor learn my-paper` for the next one. Ask the tutor to checkpoint before switching clients mid-lesson. A fresh chat uses the saved stage, terminology and outstanding questions. A learner profile can specify different languages for explanations and explain-backs, handwritten notes and optional cards.
+- To see how much you remember, send `professor status my-paper --outcomes`. It compares first, second and later delayed reviews. Ask about a particular concept for evidence of applying it independently to a new case and connecting it to the paper.
+- Method lessons can build an implementation notebook with confirmed details, uncertainties and proposed experiments. The capstone asks you to reconstruct the paper, explain its choices and complete a task matched to your goal.
+
+## Optional Anki cards
+
+Install [Anki desktop](https://apps.ankiweb.net/) and add AnkiConnect through Tools > Add-ons > Get Add-ons with code `2055492159`. Restart Anki and enable flashcards in your learner preferences. Keep Anki running during lessons. The tutor should propose a card only when quick recall adds something beyond scheduled review. A lesson can end with no cards. Only approved cards are added, with a source in the Verified field. If Anki is closed, new cards wait in `flashcards.md`. Use AnkiWeb sync if you want to study on another device.
+
+To inspect or retry delivery, use a terminal in the repository root.
+
+```powershell
+python tools/anki.py list my-paper
+python tools/anki.py check
+python tools/anki.py push my-paper
+```
+
+Cards go to `Professor::<slug>`. Push handles pending cards only. To correct an existing card, keep its numeric Anki id and update the local question, answer and Verified line. Run `python tools/anki.py update my-paper <note-id>` to compare against Anki. After approving the preview, run the displayed command with its token. The update checks the note id, model, tags and preview again, edits the existing fields and reads them back. It never recreates the note or asks Anki to sync.
+
+## Troubleshooting
+
+- **Missing shortcuts** — open a new session at the project root. Claude imports [AGENTS.md](AGENTS.md) through [CLAUDE.md](CLAUDE.md). Codex uses the same root instructions and a project skill in `.agents/skills/`. Review client trust settings if local readers or edits are unavailable. The chat commands also work directly through the project instructions.
+- **PDFs** — native reading is preferred. For text extraction and page rendering without native support, install the optional dependency with `python -m pip install pymupdf`. Another text fallback is `pdftotext`. See [reader guidance](tutor/readers/pdf.md). Without subagents use a dedicated reader conversation and resume setup afterwards.
+- **Windows** — quote paths containing spaces, use `curl.exe` for downloads and read Markdown with `Get-Content -Encoding UTF8`. Run the Python commands from the repository root. The Python tools use UTF-8.
+- **Math and diagrams** — rendering varies by client. If Claude Code in VS Code shows Mermaid as text and your extension offers `claudeCode.newLook`, enable it in **User Settings**, then run **Developer: Reload Window** from the Command Palette. You can also open a saved diagram from `visuals/` in a Mermaid-capable preview or ask for a text version.
+- **Interrupted write** — if a progress lock remains, check the process id in the paper's `.progress.lock`. Only remove a stale lock once you know no writer is active. Validate before resuming. Never hand-edit progress to resolve a duplicate result.
+
+## Privacy
+
+Keep personal material in `learner/` and `papers/`. Git ignores everything there except [the learner README](learner/README.md), [the blank template](learner/profile.template.md) and [the papers README](papers/README.md). Put your answers in `learner/profile.md`. Keep a separate private backup of your work.
+
+Git ignore rules [apply to untracked files](https://git-scm.com/docs/gitignore). They cannot remove previously committed data or control what your AI client sends to its provider. Check the files you share with the client, especially transcripts, unpublished research and other people's data.
+
+## Maintenance
+
+The [teaching method](tutor/method.md), [research notes](tutor/research.md), [voice](tutor/professor.md), [workflows](tutor/workflows/) and [reader instructions](tutor/readers/) are shared. Keep client-specific files thin. The [paper formats](tutor/formats.md) and [learner formats](tutor/learner-files.md) describe the state. Existing progress defaults to ready and older lessons retain their history.
+
+Run these checks from a terminal. Tests use temporary synthetic papers and mock AnkiConnect.
+
+```powershell
+python -m unittest discover -s tests -v
+python tools/progress.py validate my-paper
+python tools/progress.py status my-paper --json
+```
+
+Future work includes a local viewer and cross-paper concept reuse. For now each paper has separate progress and context.
+
+## Contributing and license
+
+For project questions, bug reports and suggestions, [open a GitHub issue](https://github.com/ArthurgLeonida/ai-the-professor/issues/new). Issues are public. Omit private study material and personal information.
+
+Improvements to the teaching method, workflows, tools and documentation are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for the development setup and privacy checks.
+
+This project's code, instructions and documentation are available under the [MIT License](LICENSE). Keep the copyright and license notice with copies or substantial portions. Papers and learner materials belong to their respective rights holders. External tools have their own terms, including the optional [PyMuPDF dependency](https://pymupdf.readthedocs.io/en/latest/about.html#license-and-copyright).

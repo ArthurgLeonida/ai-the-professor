@@ -5,6 +5,7 @@ The professor writes cards to papers/<slug>/flashcards.md and then runs
 `pending` in the file and go out on the next push, so a lesson never waits
 on Anki.
 
+    python tools/anki.py update <slug> <note-id> [--apply <preview-token>]
     python tools/anki.py check
     python tools/anki.py list <slug>
     python tools/anki.py push <slug> [--sync] [--force]
@@ -14,6 +15,7 @@ The card file format is described in tutor/formats.md.
 """
 
 import argparse
+import hashlib
 import html
 import json
 import os
@@ -22,6 +24,11 @@ import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+if __package__:
+    from .study_files import SLUG
+else:
+    from study_files import SLUG
 
 ROOT = Path(__file__).resolve().parent.parent
 PAPERS = ROOT / "papers"
@@ -66,12 +73,12 @@ def anki(action, **params):
 # ------------------------------------------------------------- card file
 
 HEADER = re.compile(r"^### +(\S+)\s*$")
-FIELD = re.compile(r"^- (Added|Why|Anki): *(.*)$")
+FIELD = re.compile(r"^- (Added|Why|Anki|Verified): *(.*)$")
 
 
 def card_file(slug):
     folder = PAPERS / slug
-    if not folder.is_dir():
+    if not SLUG.fullmatch(slug) or folder.resolve().parent != PAPERS.resolve() or not folder.is_dir():
         fail(f"no paper folder papers/{slug}/")
     return folder / "flashcards.md"
 
@@ -90,7 +97,7 @@ def parse_cards(text):
             current["lines"].append(line)
 
     for card in cards:
-        card.update({"added": "", "why": "", "anki": "pending", "front": "", "back": ""})
+        card.update({"added": "", "why": "", "verified": "", "anki": "pending", "front": "", "back": ""})
         section, front, back = None, [], []
         for line in card["lines"][1:]:
             field = FIELD.match(line)
@@ -181,6 +188,12 @@ def cmd_push(args):
 
     problems = [f"card for '{c['concept']}' has no question or no answer"
                 for c in cards if not c["front"] or not c["back"]]
+    title, titles = concept_titles(args.slug)
+    for card in cards:
+        if card["concept"] not in titles:
+            problems.append(f"unknown concept '{card['concept']}'")
+        if card["anki"] == "pending" and not card["verified"]:
+            problems.append(f"verify the source for '{card['concept']}' and add a Verified line first")
     lessons = {}
     for card in cards:
         key = (card["concept"], card["added"])
@@ -199,7 +212,6 @@ def cmd_push(args):
         print(f"{args.slug}: {len(cards)} cards, none pending")
         return
 
-    title, titles = concept_titles(args.slug)
     deck = f"{DECK_ROOT}::{args.slug}"
     try:
         if MODEL not in anki("modelNames"):
@@ -253,6 +265,59 @@ def cmd_push(args):
             print(f"Sync did not start ({error}); sync from Anki yourself.")
 
 
+def note_fields(note_id, slug, concept):
+    notes = anki("notesInfo", notes=[note_id])
+    if not notes or len(notes) != 1 or notes[0].get("noteId") != note_id:
+        fail("Anki did not return the selected note. Check the active profile and note id.")
+    note = notes[0]
+    tags = {"professor", f"paper::{slug}", f"concept::{concept}"}
+    if note.get("modelName") != MODEL or not tags.issubset(note.get("tags", [])):
+        fail("note model or paper/concept tags do not match the local card")
+    try:
+        return {key: note["fields"][key]["value"] for key in ("Front", "Back")}
+    except (KeyError, TypeError):
+        fail("Anki note is missing the expected Front or Back field")
+
+
+def cmd_update(args):
+    """Change one verified note in place only after an exact preview."""
+    path = card_file(args.slug)
+    if not path.exists():
+        fail("no flashcards.md")
+    _, cards = parse_cards(path.read_text(encoding="utf-8"))
+    matches = [c for c in cards if c["anki"] == str(args.note_id)]
+    if len(matches) != 1:
+        fail("expected exactly one local card with that Anki id")
+    card = matches[0]
+    if card["concept"] not in concept_titles(args.slug)[1]:
+        fail("unknown concept")
+    if not all(card[field] for field in ("front", "back", "verified")):
+        fail("check the question, answer and Verified source before updating")
+    desired = {"Front": to_html(card["front"]), "Back": to_html(card["back"])}
+    try:
+        current = note_fields(args.note_id, args.slug, card["concept"])
+        if current == desired:
+            print("Already up to date.")
+            return
+        preview = [args.slug, card["concept"], args.note_id, current, desired, card["verified"]]
+        token = hashlib.sha256(json.dumps(preview, sort_keys=True).encode()).hexdigest()[:16]
+        if not args.apply:
+            print(f"Preview only. Note {args.note_id}, verified against {card['verified']}")
+            for field in desired:
+                if current[field] != desired[field]:
+                    print(f"{field}\n- {current[field]}\n+ {desired[field]}")
+            print(f"After approval: python tools/anki.py update {args.slug} {args.note_id} --apply {token}")
+            return
+        if args.apply != token:
+            fail("preview mismatch. Preview the current changes again.")
+        anki("updateNoteFields", note={"id": args.note_id, "fields": desired})
+        if note_fields(args.note_id, args.slug, card["concept"]) != desired:
+            fail("could not verify the update. Close any note editor and preview again.")
+        print(f"Verified changes to note {args.note_id}.")
+    except (AnkiError, AnkiUnreachable) as error:
+        fail(f"Anki could not confirm this operation ({error}). Preview again when available.")
+
+
 def main():
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -268,6 +333,11 @@ def main():
     push.add_argument("--sync", action="store_true", help="ask Anki to sync with AnkiWeb afterwards")
     push.add_argument("--force", action="store_true", help="push even if a lesson has more cards than the limit")
     push.set_defaults(handler=cmd_push)
+    update = commands.add_parser("update", help="preview or apply changes to one existing note")
+    update.add_argument("slug")
+    update.add_argument("note_id", type=int)
+    update.add_argument("--apply", metavar="PREVIEW_TOKEN")
+    update.set_defaults(handler=cmd_update)
     args = parser.parse_args()
     args.handler(args)
 

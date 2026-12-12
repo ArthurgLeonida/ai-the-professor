@@ -3,9 +3,12 @@
 The professor calls this instead of editing progress.json by hand, so that
 dates, review intervals and the JSON itself are always right.
 
-    python tools/progress.py status [slug]
+    python tools/progress.py status [slug] [--json | --brief | --outcomes]
+    python tools/progress.py guide <slug> learn|review|capstone
+    python tools/progress.py context <slug> <concept>
     python tools/progress.py validate <slug>
-    python tools/progress.py init <slug>
+    python tools/progress.py init <slug> [--placement]
+    python tools/progress.py finish-setup <slug>
     python tools/progress.py start <slug> <concept>
     python tools/progress.py learned <slug> <concept> --evidence "..." [--placement]
     python tools/progress.py note <slug> <concept> --evidence "..."
@@ -22,18 +25,23 @@ import datetime as dt
 import json
 import os
 import sys
+from contextlib import contextmanager
 from pathlib import Path
+
+if __package__:
+    from . import study_files as files
+else:
+    import study_files as files
 
 ROOT = Path(__file__).resolve().parent.parent
 PAPERS = ROOT / "papers"
 
-STATUSES = ("not-started", "in-progress", "learned", "retained")
-DONE = ("learned", "retained")
-KINDS = ("background", "paper")
+DONE = files.DONE
 LADDER = (1, 3, 7, 16, 35, 75, 150)
 PLACEMENT_INTERVAL = 7
 LAPSES_BEFORE_RETEACH = 2
 WARMUP_LIMIT = 3
+REVIEW_LIMIT = 8
 
 
 def fail(message):
@@ -42,32 +50,62 @@ def fail(message):
 
 
 def paper_dir(slug):
+    if not files.SLUG.fullmatch(slug):
+        fail("paper slug must be kebab-case")
     folder = PAPERS / slug
+    if folder.resolve().parent != PAPERS.resolve():
+        fail("paper must be inside papers/")
     if not folder.is_dir():
         fail(f"no paper folder papers/{slug}/")
     return folder
 
 
+@contextmanager
+def progress_lock(slug):
+    """Serialize the whole read-modify-write operation, including initialization."""
+    lock = paper_dir(slug) / ".progress.lock"
+    try:
+        stream = lock.open("x", encoding="utf-8")
+    except FileExistsError:
+        fail(f"{lock} already exists. Wait for the other writer or check for a stale lock.")
+    try:
+        with stream:
+            stream.write(str(os.getpid()))
+        yield
+    finally:
+        lock.unlink()
+
+
 def load_map(slug):
     path = paper_dir(slug) / "concept-map.json"
     if not path.exists():
-        fail(f"papers/{slug}/concept-map.json does not exist; /new-paper has not finished")
+        fail(f"papers/{slug}/concept-map.json does not exist; professor new-paper has not finished")
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as error:
         fail(f"papers/{slug}/concept-map.json is not valid JSON: {error}")
+    errors = files.map_errors(data, path.parent)
+    if errors:
+        fail(f"{slug}: " + "\n".join(errors))
+    return data
 
 
-def load_progress(slug, required=True):
+def load_progress(slug, concept_map, required=True, allow_placement=True):
     path = paper_dir(slug) / "progress.json"
     if not path.exists():
         if required:
             fail(f"papers/{slug}/progress.json does not exist; run: python tools/progress.py init {slug}")
         return None
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as error:
         fail(f"papers/{slug}/progress.json is not valid JSON: {error}")
+    errors = files.progress_errors(data, path.parent, concept_map["path"])
+    if errors:
+        fail(f"{slug}: " + "\n".join(errors))
+    if not allow_placement and data.get("setup") == "placement":
+        fail("finish placement first")
+    return data
 
 
 def save_progress(slug, progress, today):
@@ -78,12 +116,8 @@ def save_progress(slug, progress, today):
     os.replace(temporary, path)
 
 
-def concept_ids(concept_map):
-    return [concept["id"] for concept in concept_map.get("concepts", [])]
-
-
 def require_concept(concept_map, concept_id):
-    if concept_id not in concept_ids(concept_map):
+    if concept_id not in concept_map["path"]:
         fail(f"no concept '{concept_id}' in the concept map")
 
 
@@ -113,85 +147,67 @@ def due_reviews(progress, today):
     return sorted(due)
 
 
+def missing_prerequisites(concept_map, progress, key):
+    concept = next(c for c in concept_map["concepts"] if c["id"] == key)
+    return [p for p in concept["prerequisites"] if status_of(progress, p) not in DONE]
+
+
+def check_ready(concept_map, progress, key):
+    missing = missing_prerequisites(concept_map, progress, key)
+    if missing:
+        fail("missing prerequisites: " + ", ".join(missing))
+    if status_of(progress, key) in DONE:
+        fail(f"'{key}' already learned. Use 'reopen' to teach it again.")
+
+
 def next_concept(concept_map, progress):
-    """The concept /learn should teach, and why nothing is offered when it is None."""
-    by_id = {concept["id"]: concept for concept in concept_map["concepts"]}
-    path = concept_map["path"]
-    for concept_id in path:
-        if status_of(progress, concept_id) == "in-progress":
-            return concept_id, "resume"
-    blocked = False
-    for concept_id in path:
-        if status_of(progress, concept_id) in DONE:
-            continue
-        prerequisites = by_id[concept_id].get("prerequisites", [])
-        if all(status_of(progress, p) in DONE for p in prerequisites):
-            return concept_id, "new"
-        blocked = True
-    return None, "blocked" if blocked else "complete"
+    if progress.get("setup") == "placement":
+        return None, "placement"
+    for status, reason in (("in-progress", "resume"), ("not-started", "new")):
+        for key in concept_map["path"]:
+            if status_of(progress, key) == status and not missing_prerequisites(concept_map, progress, key):
+                return key, reason
+    return None, "complete"
 
 
 # ---------------------------------------------------------------- validate
 
 def find_problems(slug):
-    """Return (errors, warnings) for the concept map and the progress file."""
-    errors, warnings = [], []
     folder = paper_dir(slug)
     concept_map = load_map(slug)
-
-    concepts = concept_map.get("concepts")
-    path = concept_map.get("path")
-    if not isinstance(concepts, list) or not isinstance(path, list):
-        return ["concept-map.json needs a 'concepts' list and a 'path' list"], warnings
-
-    ids = [concept.get("id") for concept in concepts]
-    for concept_id in sorted({i for i in ids if ids.count(i) > 1}, key=str):
-        errors.append(f"concept id '{concept_id}' appears more than once")
-    known = set(ids)
-
-    for concept in concepts:
-        concept_id = concept.get("id")
-        for field in ("id", "title", "summary", "role", "kind", "prerequisites", "sources"):
-            if field not in concept:
-                errors.append(f"concept '{concept_id}' has no '{field}'")
-        if concept.get("kind") not in KINDS:
-            errors.append(f"concept '{concept_id}' has kind '{concept.get('kind')}', expected one of {KINDS}")
-        for prerequisite in concept.get("prerequisites", []):
-            if prerequisite not in known:
-                errors.append(f"concept '{concept_id}' lists unknown prerequisite '{prerequisite}'")
-        for source in concept.get("sources", []):
-            if not (folder / source).is_file():
-                errors.append(f"concept '{concept_id}' lists source '{source}', which does not exist")
-
-    for concept_id in path:
-        if concept_id not in known:
-            errors.append(f"path contains unknown concept '{concept_id}'")
-    for concept_id in sorted({i for i in path if path.count(i) > 1}, key=str):
-        errors.append(f"path contains '{concept_id}' more than once")
-    for concept_id in ids:
-        if concept_id not in path:
-            errors.append(f"concept '{concept_id}' is missing from the path")
-
-    by_id = {concept.get("id"): concept for concept in concepts}
-    position = {concept_id: index for index, concept_id in enumerate(path)}
-    for concept_id in path:
-        for prerequisite in by_id.get(concept_id, {}).get("prerequisites", []):
-            if prerequisite in position and position[prerequisite] > position[concept_id]:
-                errors.append(f"path puts '{concept_id}' before its prerequisite '{prerequisite}'")
-
-    if path and path[0] in by_id:
-        first = by_id[path[0]]
-        if first.get("id") != "overview" or first.get("prerequisites"):
-            warnings.append("the path does not start with an 'overview' concept that has no prerequisites")
-
-    progress = load_progress(slug, required=False)
-    if progress is not None:
-        for concept_id, entry in progress.get("concepts", {}).items():
-            if concept_id not in known:
-                errors.append(f"progress.json has concept '{concept_id}', which is not in the map")
-            if entry.get("status") not in STATUSES:
-                errors.append(f"progress.json gives '{concept_id}' status '{entry.get('status')}'")
+    progress = load_progress(slug, concept_map, required=False)
+    errors = files.map_errors(concept_map, folder, check_files=True)
+    errors.extend(files.material_errors(folder, concept_map["path"]))
+    warnings = []
+    if concept_map["path"][0] != "overview":
+        warnings.append("the path does not start with overview")
+    if progress:
+        for key, entry in progress["concepts"].items():
+            if entry["status"] == "in-progress" and not (folder / "lessons" / f"{key}.md").exists():
+                warnings.append(f"{key}: missing lesson checkpoint")
     return errors, warnings
+
+
+def cmd_guide(args, today):
+    """Load the shared teaching rules and preferences once per conversation."""
+    folder = paper_dir(args.slug)
+    print(files.teaching_guide(ROOT, folder, args.mode))
+
+
+def cmd_context(args, today):
+    concept_map = load_map(args.slug)
+    require_concept(concept_map, args.concept)
+    progress = load_progress(args.slug, concept_map)
+    entry = progress["concepts"].get(args.concept, {})
+    context = files.lesson_context(paper_dir(args.slug), args.concept, concept_map["path"], entry)
+    concept = next(c for c in concept_map["concepts"] if c["id"] == args.concept)
+    context.update(
+        position=concept_map["path"].index(args.concept) + 1,
+        status=status_of(progress, args.concept),
+        prerequisites={key: status_of(progress, key) for key in concept["prerequisites"]},
+        **{key: concept[key] for key in ("title", "kind", "role", "summary", "sources")},
+    )
+    print(json.dumps(context, ensure_ascii=False))
 
 
 def cmd_validate(args, today):
@@ -208,121 +224,160 @@ def cmd_validate(args, today):
 
 # ------------------------------------------------------------------ status
 
-def summarise(slug, today):
+def delayed_reviews(sessions):
+    """Count grades by review number since learning, including earlier learning cycles."""
+    groups = ("first", "second", "later")
+    grades = ("pass", "partial", "fail")
+    counts = {group: dict.fromkeys(grades, 0) for group in groups}
+    previous = {}
+    excluded = 0
+    for session in sessions:
+        key = session.get("concept")
+        kind, outcome, date = session["kind"], session.get("outcome"), session["date"]
+        if key and kind in ("learn", "placement") and outcome == "learned":
+            previous[key] = (date, 0)
+        elif kind == "learn" and outcome == "reopened":
+            previous.pop(key, None)
+        elif kind == "review":
+            # Unlinked, ungraded, same-day and out-of-order records prove no delay.
+            if key not in previous or outcome not in grades or date <= previous[key][0]:
+                excluded += 1
+                continue
+            _, index = previous[key]
+            counts[groups[index]][outcome] += 1
+            previous[key] = (date, min(index + 1, len(groups) - 1))
+    return {**counts, "excluded": excluded}
+
+
+def summarise(slug, today, *, outcomes=False):
+    """Return scheduling metadata and optional grade counts, never learner evidence."""
+    folder = paper_dir(slug)
+    result = {"paper": slug, "setup": "incomplete", "action": "new-paper",
+              "command": f"professor new-paper --resume {slug}"}
+    if not (folder / "concept-map.json").is_file():
+        return result
     concept_map = load_map(slug)
-    progress = load_progress(slug, required=False)
+    progress = load_progress(slug, concept_map, required=False)
     if progress is None:
-        return None
-    path = concept_map["path"]
-    statuses = [status_of(progress, concept_id) for concept_id in path]
-    concept_id, reason = next_concept(concept_map, progress)
-    capstone_done = any(s.get("kind") == "capstone" for s in progress.get("sessions", []))
-    upcoming = sorted(
-        entry["review"]["due"]
-        for entry in progress["concepts"].values()
-        if entry.get("review", {}).get("due")
-    )
-    return {
-        "map": concept_map,
-        "progress": progress,
-        "total": len(path),
-        "done": sum(status in DONE for status in statuses),
-        "retained": statuses.count("retained"),
-        "due": due_reviews(progress, today),
-        "next": concept_id,
-        "reason": reason,
-        "capstone_done": capstone_done,
-        "next_due": upcoming[0] if upcoming else None,
-    }
+        return result
+    if outcomes:
+        result["delayed_reviews"] = delayed_reviews(progress["sessions"])
+    by_id = {c["id"]: c for c in concept_map["concepts"]}
+    path = [{"id": key, "title": by_id[key]["title"], "kind": by_id[key]["kind"],
+             "status": status_of(progress, key),
+             "due": progress["concepts"].get(key, {}).get("review", {}).get("due")}
+            for key in concept_map["path"]]
+    key, reason = next_concept(concept_map, progress)
+    # An earlier capstone is stale once a concept is reopened or relearned.
+    capstone = False
+    for session in progress["sessions"]:
+        if session["kind"] == "capstone":
+            capstone = True
+        elif session["kind"] == "learn" and session.get("outcome") in ("learned", "reopened"):
+            capstone = False
+    due = [{"due": date, "concept": concept} for date, concept in due_reviews(progress, today)]
+    result.update(setup=progress.get("setup", "ready"), total=len(path),
+                  done=sum(c["status"] in DONE for c in path),
+                  retained=sum(c["status"] == "retained" for c in path), path=path,
+                  due=due, next=key, reason=reason, capstone_done=capstone and reason == "complete",
+                  next_due=min((c["due"] for c in path if c["due"]), default=None))
+    if reason == "placement":
+        result["placed"] = list(progress["concepts"])
+        return result
+    if len(due) > WARMUP_LIMIT or (due and not key):
+        action = "review"
+    elif key:
+        action = "learn"
+    elif not capstone:
+        action = "capstone"
+    else:
+        action = "wait"
+    command = "learn" if action == "capstone" else action
+    result.update(action=action, command=None if action == "wait" else f"professor {command} {slug}")
+    return result
 
 
-def advice(slug, summary):
-    due = len(summary["due"])
-    if summary["next"] is None and summary["reason"] == "blocked":
-        return f"The path is blocked; run: python tools/progress.py validate {slug}"
-    if due > WARMUP_LIMIT:
-        return f"/review {slug}   ({due} reviews are due; a lesson's warm-up only covers {WARMUP_LIMIT})"
-    if summary["next"] is not None:
-        return f"/learn {slug}"
-    if not summary["capstone_done"]:
-        return f"/learn {slug}   (all concepts are learned; this runs the capstone)"
-    if due:
-        return f"/review {slug}"
-    if summary["next_due"]:
-        return f"Nothing to do today. Next review is due {summary['next_due']}."
-    return "Nothing to do. The paper is complete."
+def brief_status(report):
+    """Return one batch at most. Keep the full --json contract for other clients."""
+    result = {k: v for k, v in report.items() if k not in ("path", "placed", "due")}
+    if "due" in report:
+        result["due_count"] = len(report["due"])
+        result["due"] = report["due"][:REVIEW_LIMIT]
+    return result
 
 
 def cmd_status(args, today):
     if args.slug:
-        summary = summarise(args.slug, today)
-        if summary is None:
-            print(f"{args.slug}: setup is not finished (no progress.json). Finish /new-paper for this paper.")
-            return
-        by_id = {concept["id"]: concept for concept in summary["map"]["concepts"]}
-        print(f"{args.slug}: {summary['done']} of {summary['total']} concepts learned, "
-              f"{summary['retained']} of them retained")
-        print()
-        print("Path")
-        for index, concept_id in enumerate(summary["map"]["path"], start=1):
-            status = status_of(summary["progress"], concept_id)
-            concept = by_id[concept_id]
-            marker = " <- next" if concept_id == summary["next"] else ""
-            print(f"  {index:>2}. [{status:<11}] {concept['title']} ({concept_id}, {concept['kind']}){marker}")
-        print()
-        if summary["due"]:
-            print(f"Reviews due ({len(summary['due'])})")
-            for due, concept_id in summary["due"]:
-                print(f"  {concept_id} (due {due})")
+        slugs = [args.slug]
+    elif PAPERS.is_dir():
+        slugs = sorted(p.name for p in PAPERS.iterdir() if p.is_dir() and files.SLUG.fullmatch(p.name))
+    else:
+        slugs = []
+    reports = [summarise(slug, today, outcomes=args.outcomes) for slug in slugs]
+    if args.brief or args.outcomes:
+        reports = [brief_status(r) for r in reports]
+        print(json.dumps(reports[0] if args.slug else reports, ensure_ascii=False))
+        return
+    if args.json:
+        print(json.dumps(reports[0] if args.slug else reports, ensure_ascii=False, indent=2))
+        return
+    if not reports:
+        print("No papers yet. Start one with professor new-paper <path-to-pdf>.")
+    for r in reports:
+        if r["setup"] != "ready":
+            print(f"{r['paper']}: setup unfinished ({r['setup']}). Do next: {r['command']}")
+            continue
+        print(f"{r['paper']}: {r['done']} of {r['total']} concepts learned, "
+              f"{r['retained']} of them retained, {len(r['due'])} reviews due.")
+        if args.slug:
+            for index, c in enumerate(r["path"], start=1):
+                marker = " <- next" if c["id"] == r["next"] else ""
+                print(f"  {index:>2}. [{c['status']:<11}] {c['title']} ({c['id']}, {c['kind']}){marker}")
+            for item in r["due"]:
+                print(f"  {item['concept']} (due {item['due']})")
+            if r["command"] and not r["due"] and r["next_due"]:
+                print(f"Next review: {r['next_due']}")
+            if r["next"]:
+                print(f"Next concept: {r['next']} ({r['reason']})")
+        if r["command"]:
+            suffix = " (capstone)" if r["action"] == "capstone" else ""
+            print(f"Do next: {r['command']}{suffix}")
         else:
-            print("Reviews due: none" + (f" (next on {summary['next_due']})" if summary["next_due"] else ""))
-        print()
-        if summary["next"]:
-            entry = summary["progress"]["concepts"].get(summary["next"], {})
-            kind = "resume the lesson file" if summary["reason"] == "resume" else "prerequisites are met"
-            print(f"Next concept: {summary['next']} ({kind})")
-            if entry.get("evidence"):
-                print(f"  What is known so far: {entry['evidence']}")
-        elif summary["reason"] == "complete":
-            print("Next concept: none, every concept is learned"
-                  + ("" if summary["capstone_done"] else "; the capstone has not been done"))
-        print(f"Do next: {advice(args.slug, summary)}")
-        return
-
-    slugs = sorted(p.name for p in PAPERS.iterdir() if p.is_dir()) if PAPERS.is_dir() else []
-    if not slugs:
-        print("No papers yet. Start one with /new-paper <path-to-pdf>.")
-        return
-    for slug in slugs:
-        if not (PAPERS / slug / "concept-map.json").exists():
-            print(f"{slug}: setup is not finished. Finish /new-paper for this paper.")
-            continue
-        summary = summarise(slug, today)
-        if summary is None:
-            print(f"{slug}: setup is not finished (placement not done). Finish /new-paper for this paper.")
-            continue
-        print(f"{slug}: {summary['done']} of {summary['total']} learned, {len(summary['due'])} reviews due. "
-              f"Do next: {advice(slug, summary)}")
+            print(f"Next review: {r['next_due']}" if r["next_due"] else "The paper is complete.")
 
 
 # ----------------------------------------------------------------- updates
 
 def cmd_init(args, today):
-    load_map(args.slug)
-    if load_progress(args.slug, required=False) is not None:
+    concept_map = load_map(args.slug)
+    if load_progress(args.slug, concept_map, required=False) is not None:
         print(f"papers/{args.slug}/progress.json already exists; nothing changed")
         return
-    save_progress(args.slug, {"paper": args.slug, "updated": "", "concepts": {}, "sessions": []}, today)
+    setup = "placement" if args.placement else "ready"
+    save_progress(args.slug, {"paper": args.slug, "setup": setup, "concepts": {}, "sessions": []}, today)
     print(f"created papers/{args.slug}/progress.json")
+
+
+def cmd_finish_setup(args, today):
+    concept_map = load_map(args.slug)
+    progress = load_progress(args.slug, concept_map)
+    if progress.get("setup") != "placement":
+        fail("placement is not in progress")
+    missing = [c["id"] for c in concept_map["concepts"]
+               if c["kind"] == "background" and not progress["concepts"].get(c["id"], {}).get("evidence")]
+    if missing:
+        fail("placement still needs a result or prediction for: " + ", ".join(missing))
+    progress["setup"] = "ready"
+    save_progress(args.slug, progress, today)
+    print("placement complete")
 
 
 def cmd_start(args, today):
     concept_map = load_map(args.slug)
     require_concept(concept_map, args.concept)
-    progress = load_progress(args.slug)
+    progress = load_progress(args.slug, concept_map, allow_placement=False)
+    check_ready(concept_map, progress, args.concept)
     entry = entry_for(progress, args.concept)
-    if entry["status"] in DONE:
-        fail(f"'{args.concept}' is already {entry['status']}; use 'reopen' to teach it again")
     entry["status"] = "in-progress"
     save_progress(args.slug, progress, today)
     print(f"{args.concept}: in-progress")
@@ -331,7 +386,14 @@ def cmd_start(args, today):
 def cmd_learned(args, today):
     concept_map = load_map(args.slug)
     require_concept(concept_map, args.concept)
-    progress = load_progress(args.slug)
+    progress = load_progress(args.slug, concept_map, allow_placement=args.placement)
+    if args.placement:
+        if status_of(progress, args.concept) != "not-started":
+            fail("placement can only skip a new concept")
+        if not any(c["id"] == args.concept and c["kind"] == "background" for c in concept_map["concepts"]):
+            fail("only background concepts qualify for placement")
+    else:
+        check_ready(concept_map, progress, args.concept)
     entry = entry_for(progress, args.concept)
     interval = PLACEMENT_INTERVAL if args.placement else LADDER[0]
     due = today + dt.timedelta(days=interval)
@@ -349,7 +411,7 @@ def cmd_learned(args, today):
 def cmd_note(args, today):
     concept_map = load_map(args.slug)
     require_concept(concept_map, args.concept)
-    progress = load_progress(args.slug)
+    progress = load_progress(args.slug, concept_map)
     entry_for(progress, args.concept)["evidence"] = args.evidence
     save_progress(args.slug, progress, today)
     print(f"{args.concept}: evidence recorded; status stays {status_of(progress, args.concept)}")
@@ -358,12 +420,14 @@ def cmd_note(args, today):
 def cmd_review(args, today):
     concept_map = load_map(args.slug)
     require_concept(concept_map, args.concept)
-    progress = load_progress(args.slug)
+    progress = load_progress(args.slug, concept_map, allow_placement=False)
     entry = progress["concepts"].get(args.concept)
     if not entry or "review" not in entry:
         fail(f"'{args.concept}' has no review scheduled")
     review = entry["review"]
-    interval = review.get("interval_days", LADDER[0])
+    if today < dt.date.fromisoformat(review["due"]):
+        fail(f"review is not due until {review['due']}")
+    interval = review["interval_days"]
     message = ""
 
     if args.result == "pass":
@@ -375,6 +439,7 @@ def cmd_review(args, today):
             entry["status"] = "retained"
         message = f"{entry['status']}; next review due {review['due']}"
     elif args.result == "partial":
+        review["lapses_in_a_row"] = 0
         review["due"] = (today + dt.timedelta(days=interval)).isoformat()
         message = f"{entry['status']}; interval kept, next review due {review['due']}"
     else:
@@ -396,7 +461,9 @@ def cmd_review(args, today):
 def cmd_reopen(args, today):
     concept_map = load_map(args.slug)
     require_concept(concept_map, args.concept)
-    progress = load_progress(args.slug)
+    progress = load_progress(args.slug, concept_map, allow_placement=False)
+    if status_of(progress, args.concept) not in DONE:
+        fail("only a learned or retained concept can be reopened")
     entry = entry_for(progress, args.concept)
     entry["status"] = "in-progress"
     entry["evidence"] = "reopened: " + args.evidence
@@ -410,7 +477,9 @@ def cmd_session(args, today):
     concept_map = load_map(args.slug)
     if args.concept:
         require_concept(concept_map, args.concept)
-    progress = load_progress(args.slug)
+    progress = load_progress(args.slug, concept_map, allow_placement=False)
+    if args.kind == "capstone" and next_concept(concept_map, progress)[1] != "complete":
+        fail("finish all concepts before recording the capstone")
     log_session(progress, today, args.kind, args.concept, args.outcome)
     save_progress(args.slug, progress, today)
     print(f"logged a {args.kind} session")
@@ -440,10 +509,18 @@ def main():
 
     status = commands.add_parser("status", parents=[common])
     status.add_argument("slug", nargs="?")
+    output = status.add_mutually_exclusive_group()
+    output.add_argument("--json", action="store_true")
+    output.add_argument("--brief", action="store_true", help="compact JSON with the oldest eight reviews")
+    output.add_argument("--outcomes", action="store_true", help="compact JSON with delayed review grades")
     status.set_defaults(handler=cmd_status)
+    guide = add("guide", cmd_guide, "slug")
+    guide.add_argument("mode", choices=("learn", "review", "capstone"))
+    add("context", cmd_context, "slug", "concept")
 
     add("validate", cmd_validate, "slug")
-    add("init", cmd_init, "slug")
+    add("init", cmd_init, "slug", placement={"action": "store_true"})
+    add("finish-setup", cmd_finish_setup, "slug")
     add("start", cmd_start, "slug", "concept")
     add("learned", cmd_learned, "slug", "concept",
         evidence={"required": True}, placement={"action": "store_true"})
@@ -457,8 +534,19 @@ def main():
     session.add_argument("--outcome")
 
     args = parser.parse_args()
+    if args.date is not None and not files.valid_date(args.date):
+        fail("expected --date YYYY-MM-DD")
     today = dt.date.fromisoformat(args.date) if args.date else dt.date.today()
-    args.handler(args, today)
+    try:
+        if args.command in ("status", "context", "guide", "validate"):
+            args.handler(args, today)
+            return
+        with progress_lock(args.slug):
+            if hasattr(args, "evidence") and not args.evidence.strip():
+                fail("evidence cannot be empty")
+            args.handler(args, today)
+    except (OSError, ValueError, OverflowError) as error:
+        fail(str(error))
 
 
 if __name__ == "__main__":

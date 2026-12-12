@@ -17,18 +17,21 @@ papers/<slug>/
 ├─ progress.json            the learner's state for each concept (changes every session)
 ├─ lessons/<concept-id>.md  the record of teaching one concept
 ├─ lessons/capstone.md      the record of the capstone session
+├─ questions.json          deferred questions by destination concept
+├─ implementation.md       evidence, decisions and proposed experiments
+├─ placement.md            candidate queue during setup
 ├─ flashcards.md            the cards made for Anki, and whether each was sent
 └─ visuals/                 saved diagrams
 ```
 
-`<slug>` and concept ids are short kebab-case names (`edgar`, `linear-blend-skinning`).
+`<slug>` and concept ids are short kebab-case names (`my-paper`, `feature-scaling`).
 
 ## sections/NN-name.md
 
 Study text for one section of the paper, numbered in reading order (`01-introduction.md`, `03-method.md`). Long sections are split by subsection (`03a-`, `03b-`).
 
 - Follow the paper's structure and keep its section and subsection titles.
-- Keep every equation, written in LaTeX with the paper's own equation number.
+- Record the source PDF page range. For a targeted background note, explicitly mark its limited scope and link the original paper. Keep every equation in scope, written in LaTeX with the paper's own equation number.
 - Keep every definition, symbol, dimension and stated number exactly.
 - Describe each figure and table in a short paragraph under its number.
 - Prose may be condensed. Nothing may be added from outside the paper.
@@ -36,7 +39,7 @@ Study text for one section of the paper, numbered in reading order (`01-introduc
 
 ## paper.md
 
-Kept under about 60 lines, because every lesson loads it.
+Keep the orientation under about 60 lines. Lesson and capstone guides include the paper summary and background limits. Use `Limits of background coverage` for new papers. The guide also reads the older heading `Background the paper assumes but does not explain`.
 
 ```markdown
 # <Paper title>
@@ -57,13 +60,13 @@ One paragraph: the problem, the approach, the main result.
 | Folder | What it is | Concepts it supports |
 |---|---|---|
 
-## Background the paper assumes but does not explain
-- <concept>: <best primary reference, if known>
+## Limits of background coverage
+- <assumed concept>: <what the available sections leave unexplained and the best primary reference, if known>
 ```
 
 ## goal.md
 
-What the learner wants from this paper. The learner's general goals are in `learner/profile.md`; this file says how they apply here and overrides them where they differ. `/new-paper` asks for it before the paper is read, and the learner can edit it at any time.
+What the learner wants from this paper. The learner's general goals are in `learner/profile.md`; this file says how they apply here and overrides them where they differ. `professor new-paper` asks for it before the paper is read, and the learner can edit it at any time.
 
 ```markdown
 # Goal for <paper title>
@@ -92,20 +95,20 @@ The structure of what there is to learn. It changes only when the map itself is 
 
 ```json
 {
-  "paper": "edgar",
+  "paper": "my-paper",
   "title": "Full paper title",
   "concepts": [
     {
-      "id": "blendshapes",
-      "title": "Blendshapes",
+      "id": "overview",
+      "title": "Overview",
       "summary": "What the learner will be able to explain or do, in one line.",
       "role": "Why this paper needs it, in one line.",
-      "kind": "background",
-      "prerequisites": ["triangle-meshes", "pca"],
-      "sources": ["background/flame/sections/02-model.md"]
+      "kind": "paper",
+      "prerequisites": [],
+      "sources": ["sections/01-introduction.md"]
     }
   ],
-  "path": ["triangle-meshes", "pca", "blendshapes"]
+  "path": ["overview"]
 }
 ```
 
@@ -126,7 +129,13 @@ The learner's state. Do not edit it by hand: change it with `tools/progress.py`,
 | Command | When |
 |---|---|
 | `python tools/progress.py status <slug>` | To see the path with statuses, the reviews due today, and the next concept |
-| `python tools/progress.py init <slug>` | Once, when a paper is set up |
+| `python tools/progress.py status [slug] --json` | Machine-readable schedule and portable next command |
+| `python tools/progress.py status [slug] --brief` | Compact JSON for study sessions. Omits the path and placement list. `due_count` is the total and `due` contains the oldest eight at most |
+| `python tools/progress.py status [slug] --outcomes` | Brief status plus delayed review grades, for on-demand learning reports |
+| `python tools/progress.py guide <slug> learn` | Teaching rules, brief study history, preferences, observations, goals and orientation. Use `review` or `capstone` for those modes |
+| `python tools/progress.py context <slug> <concept>` | Position, status, prerequisites and their statuses, concept details, sources, checkpoint, names, open issues, review prompts and targeted questions |
+| `python tools/progress.py init <slug> --placement` | Begin resumable setup |
+| `python tools/progress.py finish-setup <slug>` | Finish once each background concept has placement evidence |
 | `python tools/progress.py start <slug> <concept>` | A lesson on the concept has begun |
 | `python tools/progress.py learned <slug> <concept> --evidence "..."` | The mastery check passed |
 | `python tools/progress.py learned <slug> <concept> --evidence "..." --placement` | A placement question passed |
@@ -135,22 +144,28 @@ The learner's state. Do not edit it by hand: change it with `tools/progress.py`,
 | `python tools/progress.py reopen <slug> <concept> --evidence "..."` | A concept marked learned turned out to have a gap |
 | `python tools/progress.py session <slug> capstone --outcome "..."` | The capstone session ended |
 
+The optional `setup` field is `placement` or `ready`. Older files and plain `init` default to ready. During placement keep an ordered candidate list and asked ids in `placement.md`, including a pending question if any. Record a note or placement result for each decision. Status includes `placed` ids while placement is active.
+
+JSON status returns one object for a slug or an array for all papers. Use `setup`, `action` and `command` before reading the path. For ready papers, `next` and `reason` identify a new lesson, resume or completion. Each path item includes its due date. The earliest scheduled date is `next_due` and `due` is ordered oldest first. Actions are `new-paper`, `learn`, `review`, `capstone` or `wait`. Capstone uses the learn command. A later reopening or relearning invalidates a previous capstone.
+
+The optional `delayed_reviews` report groups pass, partial and fail counts by first, second and later reviews. A recorded lesson or placement pass starts a sequence. Relearning starts another sequence and preserves the earlier counts. The report excludes review entries missing a recognized grade, a matching learning record or a date later than the preceding learning or review date. It reports how many it excluded. Counts describe recorded attempts. A missing review gives no evidence of forgetting.
+
 The file it maintains:
 
 ```json
 {
-  "paper": "edgar",
+  "paper": "my-paper",
   "updated": "2026-12-05",
   "concepts": {
-    "blendshapes": {
+    "overview": {
       "status": "learned",
-      "evidence": "Explained shape vs expression bases unaided; solved a new 2-blendshape case.",
+      "evidence": "Explained the pipeline unaided and predicted the output for a new input.",
       "learned_on": "2026-12-05",
       "review": { "due": "2026-12-06", "interval_days": 1, "passes": 0, "lapses_in_a_row": 0 }
     }
   },
   "sessions": [
-    { "date": "2026-12-05", "kind": "learn", "concept": "blendshapes", "outcome": "learned" }
+    { "date": "2026-12-05", "kind": "learn", "concept": "overview", "outcome": "learned" }
   ]
 }
 ```
@@ -173,21 +188,32 @@ The script applies these rules:
 - A concept learned in a lesson is due the next day.
 - A concept learned by a placement question is due in 7 days.
 - Review `pass`: the interval moves to the next step of 1, 3, 7, 16, 35, 75, 150 days. A `learned` concept becomes `retained` if at least a day has passed since it was learned.
-- Review `partial`: the interval stays the same.
+- A scheduled review can only be entered when due. A partial keeps the interval and ends a run of failures.
 - Review `fail`: the concept is due the next day. After two fails in a row it goes back to `in-progress`, and the next lesson re-teaches it.
 
 ## lessons/<concept-id>.md
 
-The memory of teaching one concept. Sessions append to it; nothing is deleted except to mark a misconception resolved.
+Keep one short current checkpoint at the top. Replace it after each stage change, mastery attempt, pause or review. Append history to the log. Move an older lesson's original Next step into history on first update. For an existing record without a checkpoint, context sets `legacy_lesson` and the tutor reads the old Next step and most recent relevant log entry.
 
 ```markdown
 # <Concept title>
 
 - Mode: teach-first
-- Next step: <the exact point to resume from, specific enough to act on>
+
+## Checkpoint
+- Stage: <probe, teach, check, closing, complete or reteach, plus date>
+- Next step: <exact next action or unanswered prompt>
+- Working example: <optional, keep the givens, the learner's reasoning so far and where they got stuck>
+- Independent: <which checks passed and what was demonstrated>
+- Assisted: <what was provided or needs a fresh attempt>
+- Review: <priority for the next review>
+- Visuals: <relative diagram paths or none>
 
 ## What worked
 - Examples, analogies and diagrams that landed, so a later session can reuse them.
+
+## Names used
+- <short name>: <the part or reason it stands for>
 
 ## Misconceptions
 - [open] <the wrong idea, in the learner's terms> (2026-12-05)
@@ -203,10 +229,33 @@ The memory of teaching one concept. Sessions append to it; nothing is deleted ex
 ### 2026-12-05
 - Covered:
 - Learner's explanation, condensed in their words:
-- Check result:
+- Check result: <explanation, new case and paper connection, or the overview task. Separate first attempts, assistance and independent retries>
+- Session length: <optional, if known and useful for judging pacing>
 - Answers given on request:
 - Notes asked for (page name, and which moments):
 ```
+
+Keep the working example brief and avoid revealing the answer in the pending prompt. On resume, `context` includes the current checkpoint and, for an in-progress lesson, the "What worked" section. Older checkpoints without a working example remain valid.
+
+"Names used" holds the short names given to the parts of an explanation (see "Representations" in the method), so that a later lesson or review asks for them in the same words. A lesson that named nothing leaves the section out.
+
+## questions.json
+
+An optional list. Each entry has one question, target ids and optional answers by target. Merge duplicates. Context returns only questions still open for that target. Save a resolution after discussing the point, including the source or an explicit statement that it remains unspecified. Other targets stay pending.
+
+```json
+[
+  {
+    "question": "Which parameters receive gradients?",
+    "targets": ["training", "evaluation"],
+    "resolved": {"training": "Section 3 lists the trainable weights."}
+  }
+]
+```
+
+## implementation.md
+
+Use one heading per studied method concept with three short lists. **Confirmed** includes source locations, shapes, trained parameters or pseudocode. **Unspecified** names choices the paper leaves open. **Experiments** records proposed changes, predicted effects and tests. Label learner suggestions and inferences. Never claim an experiment was run without evidence.
 
 ## lessons/capstone.md
 
@@ -221,7 +270,8 @@ The cards made for this paper. The professor appends a block per card; `python t
 
 ### <concept-id>
 - Added: 2026-12-06
-- Why: needed two hints; three later concepts build on it.
+- Why: confused the two groups twice. Quick recall is needed to trace the next training step.
+- Verified: sections/03-method.md, Figure 2
 - Anki: pending
 
 Q: In <paper>, which weights are trained and which stay frozen?
@@ -229,6 +279,8 @@ A: The answer, in the learner's own corrected words. Maths as $W' = W + BA$.
 ```
 
 The question and the answer may run over several lines. Cards go to the deck `Professor::<slug>` with the tags `professor`, `paper::<slug>` and `concept::<concept-id>`.
+
+For an already sent note edit the local proposal while keeping its numeric id. Preview `python tools/anki.py update <slug> <note-id>`. After explicit approval rerun with the printed `--apply <token>`. If the remote or proposed fields changed, preview again. Push only handles new pending cards. Old cards without a Verified line remain readable.
 
 ## visuals/<name>.md
 
