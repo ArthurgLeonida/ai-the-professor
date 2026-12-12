@@ -11,7 +11,7 @@ Arguments are an optional paper slug and concept id. Teach one concept or run th
    - **wait** — give the next review date and stop.
    - **review** — recommend `professor review <slug>` and wait. If there is a next concept, the learner can choose a lesson with a short warm-up. Finish all due reviews before a capstone.
    - **capstone** — read `tutor/professor.md`, run `python tools/progress.py guide <slug> capstone` and skip to Capstone.
-4. Use the requested concept or `next`. Run `python tools/progress.py context <slug> <concept>`. Offer any missing prerequisite first.
+4. Choose the concept: the id the learner requested, otherwise the id in the status report's `next` field. Run `python tools/progress.py context <slug> <concept>` with that id. Offer any missing prerequisite first.
 5. If already learned, offer ungraded practice or intentional reopening. Wait for a choice.
    - **Practice** — use the guide and a fresh example. Skip the progress commands and leave mastery and scheduling unchanged.
    - **Reopen** — only after agreement, run `python tools/progress.py reopen <slug> <concept> --evidence "<gap>"` and refresh the concept context.
