@@ -31,7 +31,7 @@ papers/<slug>/
 Study text for one section of the paper, numbered in reading order (`01-introduction.md`, `03-method.md`). Long sections are split by subsection (`03a-`, `03b-`).
 
 - Follow the paper's structure and keep its section and subsection titles.
-- Record the source PDF page range. For a targeted background note, explicitly mark its limited scope and link the original paper. Keep every equation in scope, written in LaTeX with the paper's own equation number.
+- Identify the paper by title or acronym in the section header and record the source PDF page range. For a targeted background note, explicitly mark its limited scope and link the original paper. Keep every equation in scope, written in LaTeX with the paper's own equation number.
 - Keep every definition, symbol, dimension and stated number exactly.
 - Describe each figure and table in a short paragraph under its number.
 - Prose may be condensed. Nothing may be added from outside the paper.
@@ -59,6 +59,7 @@ One paragraph: the problem, the approach, the main result.
 ## Background sources
 | Folder | What it is | Concepts it supports |
 |---|---|---|
+| background/<source>/ | <paper title or acronym, authors and year> | <concept ids> |
 
 ## Limits of background coverage
 - <assumed concept>: <what the available sections leave unexplained and the best primary reference, if known>
@@ -132,17 +133,23 @@ The learner's state. Do not edit it by hand: change it with `tools/progress.py`,
 | `python tools/progress.py status [slug] --json` | Machine-readable schedule and portable next command |
 | `python tools/progress.py status [slug] --brief` | Compact JSON for study sessions. Omits the path and placement list. `due_count` is the total and `due` contains the oldest eight at most |
 | `python tools/progress.py status [slug] --outcomes` | Brief status plus delayed review grades, for on-demand learning reports |
+| `python tools/progress.py status [slug] --outcomes --compare-from YYYY-MM-DD` | The same, with first, second and later grades split into lessons finished before and since that date. Placement passes are left out of the split |
+| `python tools/progress.py lesson <slug> [concept]` | One read at the start of a lesson: the brief schedule, the context of the next or named concept, and the learner's study history, preferences, goal and paper orientation. Changes nothing |
+| `python tools/progress.py guide <slug> learn --rules-only` | The teaching rules alone, for a lesson that already has the rest from `lesson` |
 | `python tools/progress.py guide <slug> learn` | Teaching rules, brief study history, preferences, observations, goals and orientation. Use `review` or `capstone` for those modes |
-| `python tools/progress.py context <slug> <concept>` | Position, status, prerequisites and their statuses, concept details, sources, checkpoint, names, open issues, review prompts and targeted questions |
+| `python tools/progress.py context <slug> <concept>` | Position, status, prerequisites and their statuses, concept details, sources, source papers, checkpoint, names, open issues, review prompts and targeted questions |
 | `python tools/progress.py init <slug> --placement` | Begin resumable setup |
 | `python tools/progress.py finish-setup <slug>` | Finish once each background concept has placement evidence |
 | `python tools/progress.py start <slug> <concept>` | A lesson on the concept has begun |
+| `python tools/progress.py checkpoint <slug> <concept> [flags] [--values]` | Save the lesson file's checkpoint, notes and log. See `lessons/<concept-id>.md` below |
 | `python tools/progress.py learned <slug> <concept> --evidence "..."` | The mastery check passed |
 | `python tools/progress.py learned <slug> <concept> --evidence "..." --placement` | A placement question passed |
 | `python tools/progress.py note <slug> <concept> --evidence "..."` | Record what is known about a concept without changing its status |
 | `python tools/progress.py review <slug> <concept> pass\|partial\|fail` | A review question was graded |
 | `python tools/progress.py reopen <slug> <concept> --evidence "..."` | A concept marked learned turned out to have a gap |
 | `python tools/progress.py session <slug> capstone --outcome "..."` | The capstone session ended |
+
+In `context`, match each `sources` path to a folder prefix in `source_papers`. Each entry gives the source's role, slug and, when available, the main title from `concept-map.json` or the background reference from `paper.md`. One concept can cite several papers. Check the cited item in the passage itself. If the path is unrecognized, verify the paper from the section or flag the uncertainty.
 
 The optional `setup` field is `placement` or `ready`. Older files and plain `init` default to ready. During placement keep an ordered candidate list and asked ids in `placement.md`, including a pending question if any. Record a note or placement result for each decision. Status includes `placed` ids while placement is active.
 
@@ -193,7 +200,25 @@ The script applies these rules:
 
 ## lessons/<concept-id>.md
 
-Keep one short current checkpoint at the top. Replace it after each stage change, mastery attempt, pause or review. Append history to the log. Move an older lesson's original Next step into history on first update. For an existing record without a checkpoint, context sets `legacy_lesson` and the tutor reads the old Next step and most recent relevant log entry.
+Keep a short checkpoint at the top. Update changed fields together after a stage change, mastery attempt, pause or review. Use `python tools/progress.py checkpoint <slug> <concept>` with the relevant flags. For example, after `start` and then after the learner's answer, two separate saves might look like this.
+
+```powershell
+python tools/progress.py checkpoint sample basis --stage probe --next 'What does the filter do?'
+python tools/progress.py checkpoint sample basis --stage teach --example 'Two filters, learner recalled the first' --next 'Predict the second output.' --log 'Probe showed a gap in combining filters.'
+```
+
+- The first save needs `--stage` and `--next`. These and `--example`, `--review`, `--visuals` replace the named value. The stage carries its change date. Supply all current visual paths when changing that field.
+- `--independent` and `--assisted` append concise evidence to their separate fields. Name the part, case and reasoning. On reopening, use `--stage reteach --next "<specific gap>"` once. The helper archives the previous checkpoint under `Previous assessments`, keeps the review priorities and visual paths, and starts fresh evidence fields. Names, open misconceptions and the session log remain available.
+- `--worked`, `--name`, `--question`, `--park` and `--log` append bullets to the corresponding sections. `--log` groups events by day. `--open` adds the date. To resolve a misconception pass `--resolve` the exact text after `- [open] `, including its date. These bullet flags can repeat.
+- Pass each value as a single line and preserve the exact wording of pending prompts. On the command line use single quotes and plain words only: a shell rewrites `$`, backticks, quotation marks and backslashes, and the helper rejects a flag value with an unbalanced `$` or backtick.
+- For text with maths, code or a quotation, write the values as one JSON object to `papers/<slug>/checkpoint-values.json` and run the command with `--values`. Keys are the flag names without dashes. The repeatable flags take a string or a list. Flags and the file can be combined, but a single-value field may come from only one of them. The helper deletes the file after a successful save and leaves it in place after an error.
+
+  ```json
+  {"stage": "check", "next": "What does $x_t$ become after `forward()`?", "log": ["Probe passed", "Asked the transfer case"]}
+  ```
+
+- The helper writes only the lesson file, in one replacement under the paper lock. A checkpoint never awards mastery or records a review grade.
+- A legacy lesson without a checkpoint sets `legacy_lesson` in context. Read its old Next step and relevant log entry first. The helper archives that handoff on migration. If the record is ambiguous, inspect the original and preserve the history before repairing it. Missing optional sections can be added when needed.
 
 ```markdown
 # <Concept title>
@@ -255,7 +280,7 @@ An optional list. Each entry has one question, target ids and optional answers b
 
 ## implementation.md
 
-Use one heading per studied method concept with three short lists. **Confirmed** includes source locations, shapes, trained parameters or pseudocode. **Unspecified** names choices the paper leaves open. **Experiments** records proposed changes, predicted effects and tests. Label learner suggestions and inferences. Never claim an experiment was run without evidence.
+Use one heading per studied method concept with three short lists. **Confirmed** identifies each paper, its role and the location supporting each claim. Include relevant shapes, trained parameters or pseudocode. **Unspecified** names choices the paper leaves open. **Experiments** records proposed changes, predicted effects and tests. Label learner suggestions and inferences. Never claim an experiment was run without evidence.
 
 ## lessons/capstone.md
 
@@ -271,17 +296,17 @@ The cards made for this paper. The professor appends a block per card; `python t
 ### <concept-id>
 - Added: 2026-12-06
 - Why: confused the two groups twice. Quick recall is needed to trace the next training step.
-- Verified: sections/03-method.md, Figure 2
+- Verified: Atlas (main), Figure 2, sections/03-method.md
 - Anki: pending
 
-Q: In <paper>, which weights are trained and which stay frozen?
-A: The answer, in the learner's own corrected words. Maths as $W' = W + BA$.
+Q: In Atlas (main), Figure 2, which weights are trained and which stay frozen?
+A: <Answer in the learner's own corrected words> (Atlas, main, Figure 2).
 ```
 
-The question and the answer may run over several lines. Cards go to the deck `Professor::<slug>` with the tags `professor`, `paper::<slug>` and `concept::<concept-id>`.
+The question and the answer may run over several lines. Use `$...$` for maths, for example `$W' = W + BA$`. Cards go to the deck `Professor::<slug>` with the tags `professor`, `paper::<slug>` and `concept::<concept-id>`.
 
 For an already sent note edit the local proposal while keeping its numeric id. Preview `python tools/anki.py update <slug> <note-id>`. After explicit approval rerun with the printed `--apply <token>`. If the remote or proposed fields changed, preview again. Push only handles new pending cards. Old cards without a Verified line remain readable.
 
 ## visuals/<name>.md
 
-A saved diagram: a title line, one sentence on what it shows, then the Mermaid block.
+Save a title, a short caption and the Mermaid block. Identify each source by paper name, role and location beside the relevant panel or in a single-source caption.

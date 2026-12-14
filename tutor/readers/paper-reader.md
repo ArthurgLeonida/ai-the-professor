@@ -39,7 +39,7 @@ The message that starts you gives:
 
 5. **Background mode: connect the source.**
    - Add only relevant sections. Avoid duplicate links. Add the new section files to `sources` for the concept ids you were given, and for any other existing concept the source clearly teaches.
-   - Add a row to "Background sources" in `paper.md`. Update the relevant coverage limits under the existing heading, preserving any gaps the new source leaves open.
+   - In the “Background sources” table in `paper.md`, pair `background/<source>/` with the paper's title or acronym and bibliographic details. Update the relevant coverage limits under the existing heading, preserving any gaps the new source leaves open.
    - Do not add, remove or reorder concepts. If the source shows that the map is missing a prerequisite, say so in your report.
 
 6. **Check your work.** Run `python tools/progress.py validate <slug>` and fix errors in files you produced. Report pre-existing errors in learner records to the parent without altering those records. Revalidate.

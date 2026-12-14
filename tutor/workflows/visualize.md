@@ -10,7 +10,7 @@ During a lesson or review, reuse the current context and follow the same pacing.
 
 Otherwise find the paper as `professor learn` does (the slug given, or the only folder under `papers/`, or ask), then read `tutor/professor.md`, `learner/profile.md`, `tutor/method.md`, `papers/<slug>/paper.md` and `papers/<slug>/concept-map.json`, and the source files of the concept being drawn. Do not open files of any other paper.
 
-For a specific concept use `python tools/progress.py context <slug> <concept>` for the names already taught. For a whole-paper diagram, use the orientation and map. Draw from the source files. A diagram that shows a stage or a connection the paper does not have teaches something false.
+For a specific concept use `python tools/progress.py context <slug> <concept>` for the names already taught. For a whole-paper diagram, use the orientation and map. Draw from the source files. In chat and saved diagrams, label each paper-specific detail or group of related nodes with the paper name, main or background role and verified location. Distinguish your own sketch from a numbered figure in a paper. A diagram that shows a stage or a connection the paper does not have teaches something false.
 
 ## 2. Choose the form
 

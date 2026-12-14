@@ -3,13 +3,15 @@
 The professor calls this instead of editing progress.json by hand, so that
 dates, review intervals and the JSON itself are always right.
 
-    python tools/progress.py status [slug] [--json | --brief | --outcomes]
-    python tools/progress.py guide <slug> learn|review|capstone
+    python tools/progress.py status [slug] [--json | --brief | --outcomes [--compare-from YYYY-MM-DD]]
+    python tools/progress.py lesson <slug> [concept]
+    python tools/progress.py guide <slug> learn|review|capstone [--rules-only]
     python tools/progress.py context <slug> <concept>
     python tools/progress.py validate <slug>
     python tools/progress.py init <slug> [--placement]
     python tools/progress.py finish-setup <slug>
     python tools/progress.py start <slug> <concept>
+    python tools/progress.py checkpoint <slug> <concept> [--stage probe] [--next '...'] [--log '...'] [--values]
     python tools/progress.py learned <slug> <concept> --evidence "..." [--placement]
     python tools/progress.py note <slug> <concept> --evidence "..."
     python tools/progress.py review <slug> <concept> pass|partial|fail
@@ -29,8 +31,10 @@ from contextlib import contextmanager
 from pathlib import Path
 
 if __package__:
+    from . import checkpoint
     from . import study_files as files
 else:
+    import checkpoint
     import study_files as files
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -191,23 +195,45 @@ def find_problems(slug):
 def cmd_guide(args, today):
     """Load the shared teaching rules and preferences once per conversation."""
     folder = paper_dir(args.slug)
-    print(files.teaching_guide(ROOT, folder, args.mode))
+    print(files.teaching_guide(ROOT, folder, args.mode, rules_only=args.rules_only))
 
 
 def cmd_context(args, today):
     concept_map = load_map(args.slug)
     require_concept(concept_map, args.concept)
     progress = load_progress(args.slug, concept_map)
-    entry = progress["concepts"].get(args.concept, {})
-    context = files.lesson_context(paper_dir(args.slug), args.concept, concept_map["path"], entry)
-    concept = next(c for c in concept_map["concepts"] if c["id"] == args.concept)
+    context = concept_context(paper_dir(args.slug), concept_map, progress, args.concept)
+    print(json.dumps(context, ensure_ascii=False))
+
+
+def concept_context(folder, concept_map, progress, key):
+    entry = progress["concepts"].get(key, {})
+    context = files.lesson_context(folder, key, concept_map["path"], entry)
+    concept = next(c for c in concept_map["concepts"] if c["id"] == key)
     context.update(
-        position=concept_map["path"].index(args.concept) + 1,
-        status=status_of(progress, args.concept),
+        position=concept_map["path"].index(key) + 1,
+        status=status_of(progress, key),
         prerequisites={key: status_of(progress, key) for key in concept["prerequisites"]},
+        source_papers=files.source_papers(folder, concept_map, concept["sources"]),
         **{key: concept[key] for key in ("title", "kind", "role", "summary", "sources")},
     )
-    print(json.dumps(context, ensure_ascii=False))
+    return context
+
+
+def cmd_lesson(args, today):
+    """Read the schedule, selected concept and personal material without starting a lesson."""
+    report, concept_map, progress = schedule_data(args.slug, today)
+    result = {"schedule": brief_status(report)}
+    if report["setup"] == "ready":
+        key = args.concept or report["next"]
+        if key:
+            require_concept(concept_map, key)
+            folder = paper_dir(args.slug)
+            result["context"] = concept_context(folder, concept_map, progress, key)
+            result["material"] = "\n\n".join(files.study_material(ROOT, folder, "learn"))
+            if key == "overview":
+                result["titles"] = [item["title"] for item in report["path"]]
+    print(json.dumps(result, ensure_ascii=False))
 
 
 def cmd_validate(args, today):
@@ -224,18 +250,36 @@ def cmd_validate(args, today):
 
 # ------------------------------------------------------------------ status
 
-def delayed_reviews(sessions):
+def delayed_reviews(sessions, compare_from=None):
     """Count grades by review number since learning, including earlier learning cycles."""
     groups = ("first", "second", "later")
     grades = ("pass", "partial", "fail")
-    counts = {group: dict.fromkeys(grades, 0) for group in groups}
+
+    def empty():
+        return {group: dict.fromkeys(grades, 0) for group in groups}
+
+    counts = empty()
+    if compare_from:
+        # Placement skips teaching and has a different first review interval.
+        comparison = {"from": compare_from, "placements_omitted": 0}
+        for cohort in ("before", "since"):
+            comparison[cohort] = {"lessons": 0, "without_first": 0, **empty()}
+        counts["comparison"] = comparison
     previous = {}
     excluded = 0
     for session in sessions:
         key = session.get("concept")
         kind, outcome, date = session["kind"], session.get("outcome"), session["date"]
         if key and kind in ("learn", "placement") and outcome == "learned":
-            previous[key] = (date, 0)
+            cohort = None
+            if compare_from:
+                if kind == "placement":
+                    comparison["placements_omitted"] += 1
+                else:
+                    cohort = comparison["before" if date < compare_from else "since"]
+                    cohort["lessons"] += 1
+                    cohort["without_first"] += 1
+            previous[key] = (date, 0, cohort)
         elif kind == "learn" and outcome == "reopened":
             previous.pop(key, None)
         elif kind == "review":
@@ -243,25 +287,34 @@ def delayed_reviews(sessions):
             if key not in previous or outcome not in grades or date <= previous[key][0]:
                 excluded += 1
                 continue
-            _, index = previous[key]
+            _, index, cohort = previous[key]
             counts[groups[index]][outcome] += 1
-            previous[key] = (date, min(index + 1, len(groups) - 1))
+            if cohort is not None:
+                cohort[groups[index]][outcome] += 1
+                if index == 0:
+                    cohort["without_first"] -= 1
+            previous[key] = (date, min(index + 1, len(groups) - 1), cohort)
     return {**counts, "excluded": excluded}
 
 
-def summarise(slug, today, *, outcomes=False):
+def summarise(slug, today, *, outcomes=False, compare_from=None):
     """Return scheduling metadata and optional grade counts, never learner evidence."""
+    return schedule_data(slug, today, outcomes=outcomes, compare_from=compare_from)[0]
+
+
+def schedule_data(slug, today, *, outcomes=False, compare_from=None):
+    """Keep the validated map and progress available to the lesson that uses this schedule."""
     folder = paper_dir(slug)
     result = {"paper": slug, "setup": "incomplete", "action": "new-paper",
               "command": f"professor new-paper --resume {slug}"}
     if not (folder / "concept-map.json").is_file():
-        return result
+        return result, None, None
     concept_map = load_map(slug)
     progress = load_progress(slug, concept_map, required=False)
     if progress is None:
-        return result
+        return result, concept_map, None
     if outcomes:
-        result["delayed_reviews"] = delayed_reviews(progress["sessions"])
+        result["delayed_reviews"] = delayed_reviews(progress["sessions"], compare_from)
     by_id = {c["id"]: c for c in concept_map["concepts"]}
     path = [{"id": key, "title": by_id[key]["title"], "kind": by_id[key]["kind"],
              "status": status_of(progress, key),
@@ -283,7 +336,7 @@ def summarise(slug, today, *, outcomes=False):
                   next_due=min((c["due"] for c in path if c["due"]), default=None))
     if reason == "placement":
         result["placed"] = list(progress["concepts"])
-        return result
+        return result, concept_map, progress
     if len(due) > WARMUP_LIMIT or (due and not key):
         action = "review"
     elif key:
@@ -294,7 +347,7 @@ def summarise(slug, today, *, outcomes=False):
         action = "wait"
     command = "learn" if action == "capstone" else action
     result.update(action=action, command=None if action == "wait" else f"professor {command} {slug}")
-    return result
+    return result, concept_map, progress
 
 
 def brief_status(report):
@@ -307,13 +360,19 @@ def brief_status(report):
 
 
 def cmd_status(args, today):
+    if args.compare_from is not None:
+        if not args.outcomes:
+            fail("--compare-from requires --outcomes")
+        if not files.valid_date(args.compare_from):
+            fail("expected --compare-from YYYY-MM-DD")
     if args.slug:
         slugs = [args.slug]
     elif PAPERS.is_dir():
         slugs = sorted(p.name for p in PAPERS.iterdir() if p.is_dir() and files.SLUG.fullmatch(p.name))
     else:
         slugs = []
-    reports = [summarise(slug, today, outcomes=args.outcomes) for slug in slugs]
+    reports = [summarise(slug, today, outcomes=args.outcomes, compare_from=args.compare_from)
+               for slug in slugs]
     if args.brief or args.outcomes:
         reports = [brief_status(r) for r in reports]
         print(json.dumps(reports[0] if args.slug else reports, ensure_ascii=False))
@@ -381,6 +440,28 @@ def cmd_start(args, today):
     entry["status"] = "in-progress"
     save_progress(args.slug, progress, today)
     print(f"{args.concept}: in-progress")
+
+
+def cmd_checkpoint(args, today):
+    concept_map = load_map(args.slug)
+    require_concept(concept_map, args.concept)
+    progress = load_progress(args.slug, concept_map, allow_placement=False)
+    values_file = checkpoint.read_values(paper_dir(args.slug), args)
+    status = status_of(progress, args.concept)
+    if status == "not-started":
+        fail("start the lesson before saving a checkpoint")
+    if args.stage == "complete" and status not in DONE:
+        fail("record mastery before marking the checkpoint complete")
+    if args.stage and status in DONE and args.stage != "complete":
+        fail("reopen the concept before starting another lesson")
+    if args.stage == "reteach" and not progress["concepts"][args.concept].get("learned_on"):
+        fail("reteach is for a previously learned concept. Use teach for a gap in this lesson.")
+    concept = next(c for c in concept_map["concepts"] if c["id"] == args.concept)
+    changed = checkpoint.save(paper_dir(args.slug), concept, args, today, files.CHECKPOINT)
+    if values_file:
+        # Used values must not leak into the next save.
+        values_file.unlink()
+    print(f"{args.concept}: checkpoint {'saved' if changed else 'unchanged'}")
 
 
 def cmd_learned(args, today):
@@ -513,8 +594,12 @@ def main():
     output.add_argument("--json", action="store_true")
     output.add_argument("--brief", action="store_true", help="compact JSON with the oldest eight reviews")
     output.add_argument("--outcomes", action="store_true", help="compact JSON with delayed review grades")
+    status.add_argument("--compare-from", metavar="YYYY-MM-DD", help="compare outcomes by lesson date")
     status.set_defaults(handler=cmd_status)
+    lesson = add("lesson", cmd_lesson, "slug")
+    lesson.add_argument("concept", nargs="?")
     guide = add("guide", cmd_guide, "slug")
+    guide.add_argument("--rules-only", action="store_true", help="omit material already returned by lesson")
     guide.add_argument("mode", choices=("learn", "review", "capstone"))
     add("context", cmd_context, "slug", "concept")
 
@@ -522,6 +607,7 @@ def main():
     add("init", cmd_init, "slug", placement={"action": "store_true"})
     add("finish-setup", cmd_finish_setup, "slug")
     add("start", cmd_start, "slug", "concept")
+    checkpoint.arguments(add("checkpoint", cmd_checkpoint, "slug", "concept"))
     add("learned", cmd_learned, "slug", "concept",
         evidence={"required": True}, placement={"action": "store_true"})
     add("note", cmd_note, "slug", "concept", evidence={"required": True})
@@ -538,12 +624,16 @@ def main():
         fail("expected --date YYYY-MM-DD")
     today = dt.date.fromisoformat(args.date) if args.date else dt.date.today()
     try:
-        if args.command in ("status", "context", "guide", "validate"):
+        if args.command in ("status", "lesson", "context", "guide", "validate"):
             args.handler(args, today)
             return
         with progress_lock(args.slug):
-            if hasattr(args, "evidence") and not args.evidence.strip():
-                fail("evidence cannot be empty")
+            if hasattr(args, "evidence"):
+                if not args.evidence.strip():
+                    fail("evidence cannot be empty")
+                if checkpoint.shell_damaged(args.evidence):
+                    fail("evidence has an unbalanced $ or backtick, which is what a shell leaves after "
+                         "rewriting a value. Write it in plain words inside single quotes.")
             args.handler(args, today)
     except (OSError, ValueError, OverflowError) as error:
         fail(str(error))

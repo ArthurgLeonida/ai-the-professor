@@ -137,7 +137,7 @@ PAPER_SECTIONS = ("What the paper does", "Limits of background coverage",
                   "Background the paper assumes but does not explain")  # Earlier template
 
 
-def teaching_guide(root, folder, mode):
+def teaching_guide(root, folder, mode, *, rules_only=False):
     """Select existing sections so each rule has one editable source."""
     method = markdown_sections(root / "tutor" / "method.md")
     required = set(COMMON_RULES + MODE_RULES[mode])
@@ -145,6 +145,14 @@ def teaching_guide(root, folder, mode):
     if missing:
         raise ValueError("missing tutor/method.md sections: " + ", ".join(sorted(missing)))
     blocks = [f"## {name}\n{body}" for name, body in method.items() if name in required]
+    if not rules_only:
+        blocks.extend(study_material(root, folder, mode))
+    return "\n\n".join(blocks)
+
+
+def study_material(root, folder, mode):
+    """Personal and paper-specific part of the guide, also used by lesson startup."""
+    blocks = []
     profile_file = root / "learner" / "profile.md"
     profile = markdown_sections(profile_file) if profile_file.is_file() else {}
     sections = STUDY_HISTORY + PROFILE_SECTIONS if mode == "learn" else PROFILE_SECTIONS
@@ -162,7 +170,36 @@ def teaching_guide(root, folder, mode):
         for name in PAPER_SECTIONS:
             if orientation.get(name):
                 blocks.append(f"## {name}\n{orientation[name]}")
-    return "\n\n".join(blocks)
+    return blocks
+
+
+def source_papers(folder, concept_map, sources):
+    """Identify papers by source folder. A background concept can cite the main paper."""
+    papers = {}
+    for source in sources:
+        parts = Path(source.replace("\\", "/")).parts
+        if not parts or ".." in parts:
+            continue  # A nonstandard path needs manual verification.
+        if parts[0] == "sections":
+            papers["sections/"] = {"role": "main", "slug": folder.name}
+            if concept_map.get("title"):
+                papers["sections/"]["reference"] = concept_map["title"]
+        elif len(parts) >= 4 and parts[0] == "background" and parts[2] == "sections":
+            papers[f"background/{parts[1]}/sections/"] = {"role": "background", "slug": parts[1]}
+
+    # Keep the slug as a fallback for older papers without a source table.
+    paper = folder / "paper.md"
+    if any(p["role"] == "background" for p in papers.values()) and paper.is_file():
+        table = markdown_sections(paper).get("Background sources", "")
+        for line in table.splitlines():
+            cells = line.strip().strip("|").split("|", 2)
+            if len(cells) < 2 or not cells[1].strip():
+                continue
+            slug = cells[0].strip().strip("`").replace("\\", "/").strip("/").removeprefix("background/")
+            prefix = f"background/{slug}/sections/"
+            if prefix in papers:
+                papers[prefix]["reference"] = cells[1].strip()
+    return papers
 
 
 def lesson_context(folder, key, known, entry):
@@ -179,7 +216,12 @@ def lesson_context(folder, key, known, entry):
         result["what_worked"] = sections["What worked"]
     if not result["checkpoint"]:
         result["legacy_lesson"] = file.exists()
-    if not result["checkpoint"] or entry.get("status") == "in-progress":
+    if entry.get("status") == "in-progress" and entry.get("learned_on"):
+        # A second lapse leaves the old mastery evidence in progress.json.
+        result["relearning"] = True
+        if str(entry.get("evidence")).startswith("reopened:"):
+            result["evidence"] = entry["evidence"]
+    elif not result["checkpoint"] or entry.get("status") == "in-progress":
         result["evidence"] = entry.get("evidence")
     return result
 

@@ -43,7 +43,8 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(settings["outputStyle"], "professor")
         for instructions in (style, read("AGENTS.md")):
             for rule in ("one idea per message", "150 words", "one question or task",
-                         "wait for the learner's answer", "no hints before the first attempt"):
+                         "wait for the learner's answer", "no hints before the first attempt",
+                         "figure, table, equation", "main or background", "verified location"):
                 self.assertIn(rule, instructions)
 
     def test_teaching_workflows_use_the_short_reports(self):
@@ -55,6 +56,13 @@ class ClientTests(unittest.TestCase):
             self.assertNotIn("status <slug> --json", workflow)
             self.assertIn("**Flashcards** in `tutor/method.md`", workflow)
             self.assertIn("beyond scheduled review", workflow)
+            self.assertIn("checkpoint <slug> <concept>", workflow)
+        learn = read("tutor/workflows/learn.md")
+        self.assertIn("lesson <slug> [concept]", learn)
+        self.assertIn("guide <slug> learn --rules-only", learn)
+        self.assertIn("When a check already happened", learn)
+        self.assertIn("status [slug] --outcomes", read("tutor/workflows/status.md"))
+        self.assertIn("--compare-from", read("tutor/workflows/status.md"))
 
     def test_both_clients_use_isolated_reader_instructions(self):
         for role in ("paper-reader", "background-reader"):
@@ -86,12 +94,10 @@ class ClientTests(unittest.TestCase):
 
         run("init", "demo")
         run("start", "demo", "overview")
-        (lessons / "overview.md").write_text(
-            "# Lesson\n## Checkpoint\n- Stage: check\n- Next step: Desenhe a conexão\n"
-            "- Working example: Two filters, learner predicted the first output\n"
-            "- Independent: purpose\n- Assisted: second filter\n- Review: boundary\n- Visuals: none\n"
-            "## What worked\nDrawing the intermediate output\n"
-            "## Session log\nirrelevant historical detail\n", encoding="utf-8")
+        run("checkpoint", "demo", "overview", "--stage", "check", "--next", "Desenhe a conexão",
+            "--example", "Two filters, learner predicted the first output", "--independent", "purpose",
+            "--assisted", "second filter", "--review", "boundary", "--worked", "Drawing the intermediate output",
+            "--log", "irrelevant historical detail")
         run("validate", "demo")
         resume = json.loads(run("status", "demo", "--json"))
         self.assertEqual((resume["next"], resume["reason"]), ("overview", "resume"))
@@ -102,7 +108,10 @@ class ClientTests(unittest.TestCase):
         for detail in ("Desenhe a conexão", "learner predicted the first output",
                        "Independent: purpose", "Assisted: second filter"):
             self.assertIn(detail, context["checkpoint"])
-        self.assertEqual(context["what_worked"], "Drawing the intermediate output")
+        bundle = json.loads(run("lesson", "demo"))
+        self.assertEqual(bundle["schedule"], brief)
+        self.assertEqual(bundle["context"], context)
+        self.assertEqual(context["what_worked"], "- Drawing the intermediate output")
         self.assertNotIn("historical detail", str(context))
         run("learned", "demo", "overview", "--evidence", "new attempt passed")
         self.assertNotIn("what_worked", json.loads(run("context", "demo", "overview")))

@@ -42,11 +42,14 @@ Append the same arguments to a shortcut. Use the portable command if a client re
 
 ## Learning routine
 
+- The tutor identifies the paper and location beside specific details, even in follow-up questions. For example, “Atlas (main), Figure 2” and “Birch (background), Figure 2” point to different sources.
 - Try before requesting help. A concept qualifies as learned after an independent explanation, a new application and a connection to the paper. If you need help on an essential point, the tutor checks it again with a different case.
+- A complete, unaided answer during a lesson can satisfy the matching mastery check. After teaching, the tutor still asks you to apply the concept to an unseen case. The overview has its own drawing task. Delayed reviews always require a new attempt.
 - A lesson starts with up to three due reviews. With a larger backlog, run a review session first. The schedule advances through 1, 3, 7, 16, 35, 75 and 150 days. A delayed pass earns retained status. A partial keeps the interval. Two consecutive failures reopen the lesson.
 - Keep working through a useful exercise or mastery check. Around 25 learner replies the tutor looks for a natural break. It can keep going, or pause earlier if you are tired or it starts losing the thread. Where available, context usage helps guide that decision. You can ask to stop at any time.
 - When the tutor pauses, open a **new chat in the same folder** and send the suggested resume command. If you just finished a concept, use `professor learn my-paper` for the next one. Ask the tutor to checkpoint before switching clients mid-lesson. A fresh chat uses the saved stage, terminology and outstanding questions. A learner profile can specify different languages for explanations and explain-backs, handwritten notes and optional cards.
 - To see how much you remember, send `professor status my-paper --outcomes`. It compares first, second and later delayed reviews. Ask about a particular concept for evidence of applying it independently to a new case and connecting it to the paper.
+- To compare lessons before and after a change, send `professor status my-paper --outcomes --compare-from 2026-12-13` with your own start date. This groups grades by when you finished the lesson and shows how many lessons still lack a first delayed grade. Placement skips are excluded from this comparison. Small samples and different topics make attribution uncertain.
 - Method lessons can build an implementation notebook with confirmed details, uncertainties and proposed experiments. The capstone asks you to reconstruct the paper, explain its choices and complete a task matched to your goal.
 
 ## Optional Anki cards

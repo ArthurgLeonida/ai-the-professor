@@ -1,7 +1,7 @@
 ---
 name: status
 description: Show where the learner stands and what to do next - progress on each paper, reviews due today, and the next command to run. Use when the learner asks what to do now, what is due, or how far along they are.
-argument-hint: "[paper-slug] [--outcomes]"
+argument-hint: "[paper-slug] [--outcomes [--compare-from YYYY-MM-DD]]"
 ---
 
 Read and follow `tutor/workflows/status.md` from the repository root.

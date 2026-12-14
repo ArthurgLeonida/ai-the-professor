@@ -192,6 +192,236 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual(sum(report["delayed_reviews"]["second"].values()), 0)
         self.assertEqual(report["delayed_reviews"]["excluded"], 4)
 
+    def test_compare_reviews_by_learning_date_not_review_date(self):
+        self.run_cli("init", "sample")
+        self.run_cli("learned", "sample", "basis", "--placement", "--evidence", "private")
+        self.learn()
+        self.run_cli("review", "sample", "overview", "pass", day=3)
+        self.run_cli("review", "sample", "overview", "partial", day=6)
+        self.run_cli("reopen", "sample", "overview", "--evidence", "gap", day=6)
+        self.learn(day=6)
+        self.run_cli("review", "sample", "overview", "fail", day=7)
+        self.run_cli("review", "sample", "basis", "pass", day=8)
+        self.learn("method", day=8)
+        args = ("status", "sample", "--outcomes")
+        old = self.run_cli(*args, day=8)
+        snapshot = self.file.read_bytes()
+        with progress.progress_lock("sample"):
+            report = json.loads(self.run_cli(*args, "--compare-from", "2026-01-03", day=8))
+        self.assertEqual(self.file.read_bytes(), snapshot)
+        comparison = report["delayed_reviews"].pop("comparison")
+        self.assertEqual(report, json.loads(old))
+        self.assertNotIn("private", str(comparison))
+        self.assertEqual(comparison["placements_omitted"], 1)
+        before, since = comparison["before"], comparison["since"]
+        self.assertEqual((before["lessons"], before["without_first"]), (1, 0))
+        self.assertEqual(before["first"], {"pass": 1, "partial": 0, "fail": 0})
+        self.assertEqual(before["second"]["partial"], 1)
+        self.assertEqual((since["lessons"], since["without_first"]), (2, 1))
+        self.assertEqual(since["first"], {"pass": 0, "partial": 0, "fail": 1})
+        self.assertEqual(sum(since["second"].values()), 0)
+        boundary = json.loads(self.run_cli(*args, "--compare-from", "2026-01-06", day=8))
+        self.assertEqual(boundary["delayed_reviews"]["comparison"]["since"], since)
+        self.run_cli(*args, "--compare-from", "2026-02-30", error="YYYY-MM-DD")
+        self.run_cli("status", "--compare-from", "2026-01-01", error="requires --outcomes")
+
+    def test_lesson_loads_the_same_guide_context_and_schedule_once(self):
+        (self.root / "tutor").mkdir()
+        shutil.copyfile(progress.ROOT / "tutor" / "method.md", self.root / "tutor" / "method.md")
+        (self.root / "learner").mkdir()
+        (self.root / "learner" / "profile.md").write_text(
+            "## Formal study\nPrior course\n## Preferences\nShort examples", encoding="utf-8")
+        (self.folder / "goal.md").write_text("Build it", encoding="utf-8")
+        (self.folder / "paper.md").write_text("## What the paper does\nOrientation", encoding="utf-8")
+        self.run_cli("init", "sample")
+        snapshot = self.file.read_bytes()
+        with patch.object(progress, "ROOT", self.root), progress.progress_lock("sample"):
+            lesson = json.loads(self.run_cli("lesson", "sample"))
+            self.assertEqual(lesson["schedule"], json.loads(self.run_cli("status", "sample", "--brief")))
+            self.assertEqual(lesson["context"], json.loads(self.run_cli("context", "sample", "overview")))
+            self.assertEqual(lesson["titles"], self.data["path"])
+            rules = self.run_cli("guide", "sample", "learn", "--rules-only").rstrip()
+            guide = self.run_cli("guide", "sample", "learn").rstrip()
+            self.assertEqual(guide, rules + "\n\n" + lesson["material"])
+            for item in ("Short examples", "Prior course", "Build it", "Orientation"):
+                self.assertIn(item, lesson["material"])
+                self.assertNotIn(item, rules)
+            selected = json.loads(self.run_cli("lesson", "sample", "basis"))
+            self.assertNotIn("titles", selected)
+            self.assertEqual(selected["context"]["prerequisites"], {"overview": "not-started"})
+            self.assertEqual(selected["context"]["concept"], "basis")
+            self.run_cli("lesson", "sample", "unknown", error="no concept")
+        self.assertEqual(snapshot, self.file.read_bytes())
+        self.run_cli("start", "sample", "basis", error="prerequisite")
+
+    def test_lesson_defers_to_setup_review_capstone_and_wait(self):
+        def check(action, day=1):
+            result = json.loads(self.run_cli("lesson", "sample", day=day))
+            self.assertEqual(list(result), ["schedule"])
+            self.assertEqual(result["schedule"]["action"], action)
+
+        check("new-paper")
+        self.run_cli("init", "sample", "--placement")
+        check("new-paper")
+        self.run_cli("note", "sample", "basis", "--evidence", "new")
+        self.run_cli("finish-setup", "sample")
+        for key in self.data["path"]:
+            self.learn(key)
+        check("capstone")
+        self.run_cli("session", "sample", "capstone", "--outcome", "done")
+        check("wait")
+        check("review", day=2)
+
+    def test_checkpoint_saves_changes_together_and_preserves_unfamiliar_fields(self):
+        self.run_cli("init", "sample")
+        cmd = ("checkpoint", "sample", "overview")
+        self.run_cli(*cmd, "--stage", "probe", "--next", "Why?", error="start the lesson")
+        self.run_cli("start", "sample", "overview")
+        snapshot = self.file.read_bytes()
+        self.run_cli(*cmd, "--stage", "probe", error="requires --stage and --next")
+        self.run_cli(*cmd, "--stage", "probe", "--next", "Why?", "--log", "Opened")
+        file = self.folder / "lessons" / "overview.md"
+        original = file.read_text(encoding="utf-8").replace(
+            "- Review:", "- Independent, early: personal reasoning\n- Still to cover: detail\n- Review:")
+        file.write_bytes(original.replace("\n", "\r\n").encode())
+        change = (*cmd, "--stage", "check", "--example", "Unseen case", "--next", "Explique a ligação",
+                  "--independent", "Transfer on case B", "--assisted", "First explanation",
+                  "--worked", "A drawing", "--name", "Gate", "--question", "Apply to C",
+                  "--open", "Reversed the inputs", "--log", "Reasoning", "--log", "Pending check")
+        with patch.object(progress.checkpoint.os, "replace", wraps=progress.checkpoint.os.replace) as replace:
+            self.assertIn("saved", self.run_cli(*change))
+            self.assertIn("unchanged", self.run_cli(*change))
+            self.assertEqual(replace.call_count, 1)
+        self.run_cli(*cmd, "--resolve", "Reversed the inputs (2026-01-01)", "--log", "Corrected",
+                     "--independent", "Explanation on retry", day=2)
+        body = file.read_bytes().decode()
+        self.assertNotIn("\n", body.replace("\r\n", ""))
+        for line in ("Independent, early: personal reasoning", "Still to cover: detail",
+                     "Independent: Transfer on case B | Explanation on retry", "Assisted: First explanation",
+                     "Next step: Explique a ligação", "Working example: Unseen case", "### 2026-01-01",
+                     "### 2026-01-02", "[resolved 2026-01-02] Reversed the inputs", "Pending check"):
+            self.assertEqual(body.count(line), 1, line)
+        self.assertEqual(self.file.read_bytes(), snapshot)
+        self.run_cli("validate", "sample")
+        context = json.loads(self.run_cli("context", "sample", "overview"))
+        self.assertEqual(context["open"], [])
+        self.assertIn("A drawing", context["what_worked"])
+        self.assertNotIn("Pending check", str(context))
+        self.assertEqual(context["status"], "in-progress")
+        self.run_cli(*cmd, "--stage", "complete", error="record mastery")
+        self.run_cli(*cmd, "--stage", "reteach", "--next", "Gap", error="previously learned")
+        self.assertEqual(file.read_bytes(), body.encode())
+        self.learn(day=2)
+        self.run_cli(*cmd, "--stage", "complete", "--next", "Review later", day=2)
+        self.run_cli(*cmd, "--stage", "teach", error="reopen")
+
+    def test_reteaching_archives_old_passes_once_and_keeps_the_review_target(self):
+        self.run_cli("init", "sample")
+        self.learn()
+        cmd = ("checkpoint", "sample", "overview")
+        self.run_cli(*cmd, "--stage", "complete", "--next", "Scheduled",
+                     "--independent", "Old pass", "--assisted", "Original hint",
+                     "--review", "Boundary", "--visuals", "drawing.md", "--open", "Swapped labels")
+        file = self.folder / "lessons" / "overview.md"
+        file.write_bytes(file.read_bytes().replace(b"- Review:", b"- Independent, extra: detail\n- Review:"))
+        for day in (2, 3):
+            self.run_cli("review", "sample", "overview", "fail", day=day)
+        stale = json.loads(self.run_cli("context", "sample", "overview", day=3))
+        self.assertTrue(stale["relearning"])
+        self.assertNotIn("evidence", stale)
+        self.run_cli(*cmd, "--stage", "reteach", day=3, error="requires --next")
+        for result in ("saved", "unchanged"):
+            self.assertIn(result, self.run_cli(*cmd, "--stage", "reteach", "--next", "Rebuild", day=3))
+        self.run_cli(*cmd, "--stage", "check", "--independent", "New pass", day=3)
+        fresh = json.loads(self.run_cli("context", "sample", "overview", day=3))
+        for new in ("New pass", "Boundary", "drawing.md", "Swapped labels"):
+            self.assertIn(new, str(fresh))
+        archive = progress.files.markdown_sections(file)["Previous assessments"]
+        for old in ("Old pass", "Original hint", "Independent, extra: detail"):
+            self.assertNotIn(old, str(fresh))
+            self.assertEqual(archive.count(old), 1)
+        self.learn(day=3)
+        self.run_cli(*cmd, "--stage", "complete", "--next", "Scheduled", day=3)
+        self.run_cli("reopen", "sample", "overview", "--evidence", "New gap", day=4)
+        self.run_cli(*cmd, "--stage", "reteach", "--next", "Redo", day=4)
+        again = json.loads(self.run_cli("context", "sample", "overview", day=4))
+        self.assertIn("New gap", again["evidence"])
+        self.assertNotIn("New pass", str(again))
+        self.assertIn("New pass", progress.files.markdown_sections(file)["Previous assessments"])
+        self.run_cli("validate", "sample", day=4)
+
+    def test_checkpoint_preserves_legacy_handoff_and_log_on_migration(self):
+        self.run_cli("init", "sample")
+        self.run_cli("start", "sample", "overview")
+        lessons = self.folder / "lessons"
+        lessons.mkdir()
+        file = lessons / "overview.md"
+        file.write_bytes(b"# Old\n## Session log\n### 2025-12-01\n- Old note\n- Next step: old prompt")
+        self.run_cli("checkpoint", "sample", "overview", "--stage", "teach",
+                     "--next", "new prompt", "--log", "New note")
+        sections = progress.files.markdown_sections(file)
+        self.assertIn("old prompt", sections["Archived handoff"])
+        self.assertIn("new prompt", sections["Checkpoint"])
+        self.assertIn("Old note", sections["Session log"])
+        self.assertIn("New note", sections["Session log"])
+        self.run_cli("validate", "sample")
+
+    def test_checkpoint_rejects_ambiguous_edits_and_recovers_after_write_error(self):
+        self.run_cli("init", "sample")
+        self.run_cli("start", "sample", "overview")
+        cmd = ("checkpoint", "sample", "overview")
+        self.run_cli(*cmd, "--stage", "check", "--next", "Question", "--open", "Misread")
+        file = self.folder / "lessons" / "overview.md"
+        original = file.read_bytes()
+        self.run_cli(*cmd, "--next", "Another\n## Checkpoint", error="single lines")
+        self.run_cli(*cmd, "--next", "New", "--resolve", "Misread", error="exact open")
+        with progress.progress_lock("sample"):
+            self.run_cli(*cmd, "--log", "Another", error="already exists")
+        with patch.object(progress.checkpoint.os, "replace", side_effect=OSError("interrupted")):
+            self.run_cli(*cmd, "--log", "Another", error="interrupted")
+        self.assertEqual(file.read_bytes(), original)
+        self.assertEqual(list(file.parent.iterdir()), [file])
+        self.assertFalse((self.folder / ".progress.lock").exists())
+        for extra in (b"- Next step: conflict\n", b"## Checkpoint\n"):
+            data = original.replace(b"## Checkpoint\n", b"## Checkpoint\n" + extra)
+            file.write_bytes(data)
+            self.run_cli(*cmd, "--next", "New", error="duplicate")
+            self.assertEqual(file.read_bytes(), data)
+
+    def test_checkpoint_values_file_keeps_text_a_shell_would_alter(self):
+        self.run_cli("init", "sample")
+        self.run_cli("start", "sample", "overview")
+        cmd = ("checkpoint", "sample", "overview")
+        values = self.folder / progress.checkpoint.VALUES_FILE
+        lesson = self.folder / "lessons" / "overview.md"
+        prompt = "Qual o papel de $x_t$ e de `forward()` em $W' = W + BA$? Ele disse \"não sei\"."
+        self.run_cli(*cmd, "--stage", "probe", "--values", error="checkpoint-values.json")
+        # What bash leaves of "$x_t$" and of "`cmd` twice" inside double quotes.
+        for damaged in ("Qual o papel de $ aqui", "Use `forward"):
+            self.run_cli(*cmd, "--stage", "probe", "--next", damaged, error="unbalanced")
+        self.assertFalse(lesson.exists())
+
+        self.write(values.name, {"stage": "probe", "next": prompt, "log": ["Opened with $x_t$", "Second"]})
+        self.assertIn("saved", self.run_cli(*cmd, "--values", "--log", "From the flag"))
+        self.assertFalse(values.exists())
+        body = lesson.read_text(encoding="utf-8")
+        for text in ("- Next step: " + prompt, "- Opened with $x_t$", "- Second", "- From the flag"):
+            self.assertEqual(body.count(text), 1, text)
+
+        for bad, message in (({"next": "A", "stage": "later"}, "invalid value"),
+                             ({"next": ["A"]}, "invalid value"),
+                             ({"log": [1]}, "list of strings"),
+                             ({"mastery": "pass"}, "unknown key"),
+                             (["next"], "one JSON object")):
+            self.write(values.name, bad)
+            self.run_cli(*cmd, "--values", error=message)
+        self.write(values.name, {"next": "From the file"})
+        self.run_cli(*cmd, "--values", "--next", "From the flag", error="both as a flag")
+        self.assertTrue(values.exists())
+        self.assertEqual(lesson.read_text(encoding="utf-8"), body)
+        self.run_cli("learned", "sample", "overview", "--evidence", "Explained $ alone", error="unbalanced")
+        self.run_cli("validate", "sample")
+
     def test_context_includes_only_the_selected_concept_and_prerequisite_states(self):
         self.data["concepts"][1].update(role="Target role", sources=["sections/02.md"])
         self.data["concepts"][2]["summary"] = "Unrelated material"
@@ -208,6 +438,39 @@ class ProgressTests(unittest.TestCase):
         after = json.loads(self.run_cli("context", "sample", "basis"))
         self.assertEqual(after["prerequisites"], {"overview": "learned"})
         self.assertEqual(after["status"], "in-progress")
+
+    def test_context_identifies_each_paper_in_a_mixed_background_concept(self):
+        sources = ["sections/intro.md", "sections/method.md",
+                   "background/birch/sections/method.md", "background/oak/sections/method.md"]
+        self.data["concepts"][1]["sources"] = sources
+        self.write("concept-map.json", self.data)
+        (self.folder / "paper.md").write_text(
+            "## Background sources\n| Folder | What it is | Concepts |\n|---|---|---|\n"
+            "| `background/birch/` | Birch et al. | basis |\n"
+            "| background/oak/ | Oak et al. | basis |\n"
+            "| background/pine/ | Unrelated paper | method |\n"
+            "## Sections\n| background/birch/ | Unrelated section | example |\n", encoding="utf-8")
+        self.run_cli("init", "sample")
+        report = json.loads(self.run_cli("context", "sample", "basis"))
+        self.assertEqual(report["kind"], "background")
+        self.assertEqual(report["sources"], sources)
+        self.assertEqual(report["source_papers"], {
+            "sections/": {"role": "main", "slug": "sample", "reference": "Sample"},
+            "background/birch/sections/": {"role": "background", "slug": "birch",
+                                           "reference": "Birch et al."},
+            "background/oak/sections/": {"role": "background", "slug": "oak",
+                                         "reference": "Oak et al."},
+        })
+
+    def test_source_papers_handle_missing_metadata_without_guessing(self):
+        self.assertEqual(progress.files.source_papers(self.folder, {}, []), {})
+        sources = ["sections/main.md", r"background\oak\sections\part.md",
+                   "archive/sections/unknown.md", "sections/../archive/sections/old.md"]
+        papers = progress.files.source_papers(self.folder, {}, sources)
+        self.assertEqual(papers, {
+            "sections/": {"role": "main", "slug": "sample"},
+            "background/oak/sections/": {"role": "background", "slug": "oak"},
+        })
 
     def test_every_method_section_has_a_loading_path(self):
         sections = progress.files.markdown_sections(progress.ROOT / "tutor" / "method.md")
@@ -231,7 +494,9 @@ class ProgressTests(unittest.TestCase):
                 output = self.run_cli("guide", "sample", mode)
                 for included in ("Short answers", "Diagrams help", "Implement it", "## Pacing and context",
                                  "25 learner replies", "20%", "35%", "50%", "No number alone ends a session",
-                                 "## Accuracy", "### Common grading rubric"):
+                                 "## Accuracy", "### Common grading rubric", "what stays fixed",
+                                 "Never substitute lesson evidence", "on an unseen case",
+                                 "Reopening starts a new assessment", "Verify the misconception"):
                     self.assertIn(included, output)
                 self.assertIn("## The learner and the goal", output)
                 self.assertEqual("Old classes" in output, mode == "learn")
@@ -269,6 +534,8 @@ class ProgressTests(unittest.TestCase):
                     self.assertNotIn("Private note", guide)
                     self.assertNotIn("Full transcript", guide)
                     self.assertEqual(guide.count("## The learner and the goal\n"), 1)
+                    self.assertIn("Name the paper at every specific reference", guide)
+                    self.assertIn("source_papers", guide)
 
     def test_guide_reads_paper_template_and_legacy_background_headings(self):
         (self.root / "tutor").mkdir()
