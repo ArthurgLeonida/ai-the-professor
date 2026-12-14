@@ -260,6 +260,7 @@ Review is retrieval after a delay. It is where `learned` becomes `retained`.
 - Mix concepts in an order different from the learning path.
 - Use the common grading rubric for `pass`, `partial` or `fail`, give short feedback, and correct errors plainly. Do not re-teach at length; a concept that lapses twice in a row goes back to `in-progress` and is re-taught in the next lesson.
 - Record each result with `python tools/progress.py review`, which works out the next due date.
+- Test only what the lesson taught, in the terms it used. Check the lesson file before grading against a detail or a term from the answer key. If a recorded grade rested on your own error (an untaught detail, an undefined term, a wrong answer key or a mistyped grade), correct it with `python tools/progress.py regrade` and log the reason. A later successful correction by the learner is never a reason to regrade.
 
 ## The capstone
 

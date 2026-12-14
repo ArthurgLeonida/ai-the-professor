@@ -146,6 +146,7 @@ The learner's state. Do not edit it by hand: change it with `tools/progress.py`,
 | `python tools/progress.py learned <slug> <concept> --evidence "..." --placement` | A placement question passed |
 | `python tools/progress.py note <slug> <concept> --evidence "..."` | Record what is known about a concept without changing its status |
 | `python tools/progress.py review <slug> <concept> pass\|partial\|fail` | A review question was graded |
+| `python tools/progress.py regrade <slug> <concept> pass\|partial\|fail` | The tutor graded the concept's latest review wrongly |
 | `python tools/progress.py reopen <slug> <concept> --evidence "..."` | A concept marked learned turned out to have a gap |
 | `python tools/progress.py session <slug> capstone --outcome "..."` | The capstone session ended |
 
@@ -187,6 +188,8 @@ The file it maintains:
 | `retained` | Passed at least one review a day or more after being learned. |
 
 `sessions[].kind` is `placement`, `learn`, `review` or `capstone`. A concept with no entry in `concepts` is `not-started`.
+
+`review` also keeps the state the review started from in the concept's optional `last_review` (date, result, status and schedule). `regrade` replays the latest review from that state, counts the new interval from the review date and marks the session with `regraded_from`. Starting a new lesson discards the saved state. For a review recorded without it, only partial to pass can be rebuilt.
 
 ### Review schedule
 

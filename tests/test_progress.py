@@ -103,6 +103,63 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual(self.entry()["status"], "retained")
         self.assertEqual(self.entry()["review"]["due"], "2026-01-05")
 
+    def test_regrade_replays_the_latest_review_from_its_starting_state(self):
+        def regrade(grade, **kwargs):
+            return self.run_cli("regrade", "sample", "overview", grade, **kwargs)
+
+        def stored():
+            return json.loads(self.file.read_text(encoding="utf-8"))
+
+        self.run_cli("init", "sample")
+        self.learn()
+        regrade("pass", error="not a graded review")
+        self.run_cli("review", "sample", "overview", "partial", day=2)
+        regrade("partial", error="already recorded")
+        # The schedule counts from the review day, not from the day of the correction.
+        self.assertIn("partial corrected to pass", regrade("pass", day=4))
+        self.assertEqual(self.entry()["status"], "retained")
+        self.assertEqual(self.entry()["review"],
+                         {"due": "2026-01-05", "interval_days": 3, "passes": 1, "lapses_in_a_row": 0})
+        self.assertEqual(stored()["sessions"][-1],
+                         {"date": "2026-01-02", "kind": "review", "concept": "overview",
+                          "outcome": "pass", "regraded_from": "partial"})
+        report = json.loads(self.run_cli("status", "sample", "--outcomes", day=4))
+        self.assertEqual(report["delayed_reviews"]["first"], {"pass": 1, "partial": 0, "fail": 0})
+        regrade("fail", day=4)
+        self.assertEqual(self.entry()["status"], "learned")
+        self.assertEqual(self.entry()["review"],
+                         {"due": "2026-01-03", "interval_days": 1, "passes": 0, "lapses_in_a_row": 1})
+        self.assertEqual(stored()["sessions"][-1]["regraded_from"], "partial")
+
+        # A second failure sends the concept back to teaching; correcting it restores the schedule.
+        self.run_cli("review", "sample", "overview", "fail", day=3)
+        self.assertEqual(self.entry()["status"], "in-progress")
+        regrade("pass", day=3)
+        self.assertEqual(self.entry()["status"], "retained")
+        self.assertEqual(self.entry()["review"],
+                         {"due": "2026-01-06", "interval_days": 3, "passes": 1, "lapses_in_a_row": 0})
+        self.run_cli("validate", "sample", day=3)
+
+        # Once a new lesson has started, the failed review stands.
+        regrade("fail", day=3)
+        self.run_cli("start", "sample", "overview", day=3)
+        regrade("pass", day=3, error="not kept")
+
+    def test_regrade_rebuilds_only_partial_to_pass_for_older_records(self):
+        self.run_cli("init", "sample")
+        self.learn()
+        self.run_cli("review", "sample", "overview", "partial", day=2)
+        old = json.loads(self.file.read_text(encoding="utf-8"))
+        del old["concepts"]["overview"]["last_review"]
+        self.write("progress.json", old)
+        self.run_cli("regrade", "sample", "overview", "fail", day=2, error="only partial to pass")
+        self.run_cli("regrade", "sample", "overview", "pass", day=2)
+        self.assertEqual(self.entry()["status"], "retained")
+        self.assertEqual(self.entry()["review"],
+                         {"due": "2026-01-05", "interval_days": 3, "passes": 1, "lapses_in_a_row": 0})
+        self.run_cli("regrade", "sample", "overview", "partial", day=2)
+        self.assertEqual(self.entry()["review"]["due"], "2026-01-03")
+
     def test_prerequisites_and_capstone(self):
         self.run_cli("init", "sample")
         self.run_cli("start", "sample", "method", error="prerequisites")

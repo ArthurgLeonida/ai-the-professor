@@ -15,6 +15,7 @@ dates, review intervals and the JSON itself are always right.
     python tools/progress.py learned <slug> <concept> --evidence "..." [--placement]
     python tools/progress.py note <slug> <concept> --evidence "..."
     python tools/progress.py review <slug> <concept> pass|partial|fail
+    python tools/progress.py regrade <slug> <concept> pass|partial|fail
     python tools/progress.py reopen <slug> <concept> --evidence "..."
     python tools/progress.py session <slug> <kind> [--concept id] [--outcome text]
 
@@ -41,6 +42,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PAPERS = ROOT / "papers"
 
 DONE = files.DONE
+GRADES = ("pass", "partial", "fail")
 LADDER = (1, 3, 7, 16, 35, 75, 150)
 PLACEMENT_INTERVAL = 7
 LAPSES_BEFORE_RETEACH = 2
@@ -438,6 +440,8 @@ def cmd_start(args, today):
     check_ready(concept_map, progress, args.concept)
     entry = entry_for(progress, args.concept)
     entry["status"] = "in-progress"
+    # A new lesson builds on the recorded grade, so it can no longer be corrected.
+    entry.pop("last_review", None)
     save_progress(args.slug, progress, today)
     print(f"{args.concept}: in-progress")
 
@@ -508,35 +512,71 @@ def cmd_review(args, today):
     review = entry["review"]
     if today < dt.date.fromisoformat(review["due"]):
         fail(f"review is not due until {review['due']}")
-    interval = review["interval_days"]
-    message = ""
-
-    if args.result == "pass":
-        interval = next((step for step in LADDER if step > interval), LADDER[-1])
-        review.update({"interval_days": interval, "passes": review.get("passes", 0) + 1, "lapses_in_a_row": 0})
-        review["due"] = (today + dt.timedelta(days=interval)).isoformat()
-        learned_on = dt.date.fromisoformat(entry.get("learned_on", today.isoformat()))
-        if entry["status"] == "learned" and today > learned_on:
-            entry["status"] = "retained"
-        message = f"{entry['status']}; next review due {review['due']}"
-    elif args.result == "partial":
-        review["lapses_in_a_row"] = 0
-        review["due"] = (today + dt.timedelta(days=interval)).isoformat()
-        message = f"{entry['status']}; interval kept, next review due {review['due']}"
-    else:
-        lapses = review.get("lapses_in_a_row", 0) + 1
-        if lapses >= LAPSES_BEFORE_RETEACH:
-            entry["status"] = "in-progress"
-            del entry["review"]
-            message = "failed twice in a row; back to in-progress, the next lesson re-teaches it"
-        else:
-            review.update({"interval_days": LADDER[0], "lapses_in_a_row": lapses})
-            review["due"] = (today + dt.timedelta(days=LADDER[0])).isoformat()
-            message = f"{entry['status']}; next review due {review['due']}"
-
+    # Kept so that regrade can replay this review from the state it started in.
+    entry["last_review"] = {"date": today.isoformat(), "result": args.result,
+                            "status": entry["status"], "review": dict(review)}
+    message = apply_review(entry, args.result, today)
     log_session(progress, today, "review", args.concept, args.result)
     save_progress(args.slug, progress, today)
     print(f"{args.concept}: {args.result}; {message}")
+
+
+def apply_review(entry, result, day):
+    """Move the schedule for one grade given on `day` and describe the outcome."""
+    review = entry["review"]
+    interval = review["interval_days"]
+    if result == "pass":
+        interval = next((step for step in LADDER if step > interval), LADDER[-1])
+        review.update({"interval_days": interval, "passes": review.get("passes", 0) + 1, "lapses_in_a_row": 0})
+        review["due"] = (day + dt.timedelta(days=interval)).isoformat()
+        learned_on = dt.date.fromisoformat(entry.get("learned_on", day.isoformat()))
+        if entry["status"] == "learned" and day > learned_on:
+            entry["status"] = "retained"
+        return f"{entry['status']}; next review due {review['due']}"
+    if result == "partial":
+        review["lapses_in_a_row"] = 0
+        review["due"] = (day + dt.timedelta(days=interval)).isoformat()
+        return f"{entry['status']}; interval kept, next review due {review['due']}"
+    lapses = review.get("lapses_in_a_row", 0) + 1
+    if lapses >= LAPSES_BEFORE_RETEACH:
+        entry["status"] = "in-progress"
+        del entry["review"]
+        return "failed twice in a row; back to in-progress, the next lesson re-teaches it"
+    review.update({"interval_days": LADDER[0], "lapses_in_a_row": lapses})
+    review["due"] = (day + dt.timedelta(days=LADDER[0])).isoformat()
+    return f"{entry['status']}; next review due {review['due']}"
+
+
+def cmd_regrade(args, today):
+    """Replace the grade of a concept's latest review when the tutor graded it wrongly."""
+    concept_map = load_map(args.slug)
+    require_concept(concept_map, args.concept)
+    progress = load_progress(args.slug, concept_map, allow_placement=False)
+    entry = progress["concepts"].get(args.concept, {})
+    session = next((s for s in reversed(progress["sessions"]) if s.get("concept") == args.concept), None)
+    if not session or session["kind"] != "review" or session.get("outcome") not in GRADES:
+        fail(f"the latest record for '{args.concept}' is not a graded review")
+    old = session["outcome"]
+    if old == args.result:
+        fail(f"the review is already recorded as {old}")
+    saved = entry.get("last_review")
+    if saved and (saved["date"], saved["result"]) != (session["date"], old):
+        fail("the saved review state does not match the session log")
+    if not saved:
+        # Older reviews, and reviews followed by a new lesson, have no saved state. A partial
+        # changes only the due date and clears lapses, which a pass clears too, so that one
+        # correction can be rebuilt.
+        if old != "partial" or args.result != "pass" or "review" not in entry:
+            fail("the state before this review was not kept; only partial to pass can be rebuilt")
+        saved = {"date": session["date"], "result": old, "status": entry["status"], "review": dict(entry["review"])}
+    entry["status"] = saved["status"]
+    entry["review"] = dict(saved["review"])
+    message = apply_review(entry, args.result, dt.date.fromisoformat(saved["date"]))
+    entry["last_review"] = {**saved, "result": args.result}
+    session["outcome"] = args.result
+    session.setdefault("regraded_from", old)
+    save_progress(args.slug, progress, today)
+    print(f"{args.concept}: {old} corrected to {args.result}; {message}")
 
 
 def cmd_reopen(args, today):
@@ -612,7 +652,8 @@ def main():
         evidence={"required": True}, placement={"action": "store_true"})
     add("note", cmd_note, "slug", "concept", evidence={"required": True})
     review = add("review", cmd_review, "slug", "concept")
-    review.add_argument("result", choices=("pass", "partial", "fail"))
+    review.add_argument("result", choices=GRADES)
+    add("regrade", cmd_regrade, "slug", "concept").add_argument("result", choices=GRADES)
     add("reopen", cmd_reopen, "slug", "concept", evidence={"required": True})
     session = add("session", cmd_session, "slug")
     session.add_argument("kind", choices=("placement", "learn", "review", "capstone"))
