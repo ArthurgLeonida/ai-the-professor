@@ -91,6 +91,9 @@ class ProgressTests(unittest.TestCase):
         self.run_cli("review", "sample", "overview", "fail", day=5)
         self.assertEqual(self.entry()["status"], "in-progress")
         self.assertNotIn("review", self.entry())
+        context = json.loads(self.run_cli("context", "sample", "overview", day=5))
+        self.assertIsNone(context["due"])
+        self.assertEqual(context["last_review"], {"date": "2026-01-05", "result": "fail"})
         self.assertEqual(self.status(5)["reason"], "resume")
 
     def test_duplicate_reviews_and_mastery(self):
@@ -102,6 +105,112 @@ class ProgressTests(unittest.TestCase):
         self.learn(day=2, error="reopen")
         self.assertEqual(self.entry()["status"], "retained")
         self.assertEqual(self.entry()["review"]["due"], "2026-01-05")
+
+    def save_review_follow_up(self, day):
+        attempt = "Awaiting clarification. How much does the mean rise if each value rises by 3, and why? By 3."
+        prompt = "What's your reasoning?"
+        self.run_cli("checkpoint", "sample", "overview", "--stage", "complete",
+                     "--next", prompt, "--log", attempt, day=day)
+        return prompt, attempt
+
+    def test_review_follow_up_stays_due_and_counts_as_one_attempt(self):
+        self.run_cli("init", "sample")
+        self.learn()
+        before = self.file.read_bytes()
+        prompt, attempt = self.save_review_follow_up(day=2)
+
+        # A new chat gets the exact prompt from context and the first reply from the dated log.
+        self.assertEqual(self.file.read_bytes(), before)
+        self.assertEqual(self.status(3)["due"], [{"concept": "overview", "due": "2026-01-02"}])
+        context = json.loads(self.run_cli("context", "sample", "overview", day=3))
+        self.assertEqual(context["due"], "2026-01-02")
+        self.assertIsNone(context["last_review"])
+        self.assertIn("Next step: " + prompt, context["checkpoint"])
+        lesson = self.folder / "lessons" / "overview.md"
+        self.assertIn("### 2026-01-02\n- " + attempt, progress.files.markdown_sections(lesson)["Session log"])
+
+        self.run_cli("review", "sample", "overview", "pass", day=3)
+        graded = json.loads(self.run_cli("context", "sample", "overview", day=3))
+        self.assertIn("Stage: complete, 2026-01-02", graded["checkpoint"])
+        self.assertEqual(graded["last_review"], {"date": "2026-01-03", "result": "pass"})
+        self.run_cli("checkpoint", "sample", "overview", "--stage", "complete", "--next", "Review on January 6",
+                     "--log", "The sum rises by 3 times the count. Pass, explained independently.", day=3)
+        self.assertEqual(self.entry()["review"]["due"], "2026-01-06")
+        self.assertEqual(self.entry()["review"]["passes"], 1)
+        self.assertEqual(progress.files.markdown_sections(lesson)["Session log"].count(attempt), 1)
+        self.assertFalse((self.folder / "flashcards.md").exists())
+        self.run_cli("validate", "sample", day=3)
+
+    def test_interruption_after_review_exposes_grade_when_old_prompt_is_due_again(self):
+        self.run_cli("init", "sample")
+        self.learn()
+        prompt, _ = self.save_review_follow_up(day=2)
+        self.run_cli("review", "sample", "overview", "pass", day=2)
+        before = self.file.read_bytes()
+
+        # The process stopped before step 6. The prompt and grade have the same date.
+        context = json.loads(self.run_cli("context", "sample", "overview", day=5))
+        self.assertIn("Stage: complete, 2026-01-02", context["checkpoint"])
+        self.assertIn("Next step: " + prompt, context["checkpoint"])
+        self.assertEqual(context["last_review"], {"date": "2026-01-02", "result": "pass"})
+        self.assertEqual(context["due"], "2026-01-05")
+        self.run_cli("checkpoint", "sample", "overview", "--stage", "complete", "--next", context["due"],
+                     "--log", "Pass already recorded on January 2.", day=5)
+        self.assertEqual(self.file.read_bytes(), before)
+        self.assertEqual(self.status(5)["due"], [{"concept": "overview", "due": "2026-01-05"}])
+
+    def regrade_during_follow_up(self, day):
+        self.run_cli("init", "sample")
+        self.learn()
+        self.run_cli("review", "sample", "overview", "partial", day=2)
+        self.save_review_follow_up(day=3)
+        context = json.loads(self.run_cli("context", "sample", "overview", day=day))
+        self.assertIn("Stage: complete, 2026-01-03", context["checkpoint"])
+        self.assertEqual(context["last_review"], {"date": "2026-01-02", "result": "partial"})
+        self.run_cli("regrade", "sample", "overview", "pass", day=day)
+        status = json.loads(self.run_cli("status", "sample", "--brief", day=day))
+        self.assertEqual(status["next_due"], "2026-01-05")
+        return context["checkpoint"], status
+
+    def test_regrade_still_due_preserves_follow_up_and_its_date(self):
+        original, status = self.regrade_during_follow_up(day=6)
+        self.assertEqual(status["due"], [{"concept": "overview", "due": "2026-01-05"}])
+        correction = "January 2 corrected to Pass. All requested parts were present."
+        self.run_cli("checkpoint", "sample", "overview", "--log", correction, day=6)
+        context = json.loads(self.run_cli("context", "sample", "overview", day=6))
+        self.assertEqual(context["checkpoint"], original)
+        self.assertEqual(context["last_review"], {"date": "2026-01-02", "result": "pass"})
+        log = progress.files.markdown_sections(self.folder / "lessons" / "overview.md")["Session log"]
+        self.assertIn("### 2026-01-03\n- Awaiting clarification.", log)
+        self.assertIn("### 2026-01-06\n- " + correction, log)
+        self.run_cli("review", "sample", "overview", "pass", day=6)
+        self.assertEqual(self.entry()["review"]["passes"], 2)
+
+    def test_context_excludes_old_grades_after_relearning(self):
+        self.run_cli("init", "sample")
+        self.learn()
+        for day in (2, 3):
+            self.run_cli("review", "sample", "overview", "fail", day=day)
+        self.learn(day=4)
+        context = json.loads(self.run_cli("context", "sample", "overview", day=5))
+        self.assertIsNone(context["last_review"])
+        self.assertEqual(context["due"], "2026-01-05")
+
+    def test_regrade_no_longer_due_drops_follow_up_ungraded(self):
+        _, status = self.regrade_during_follow_up(day=4)
+        self.assertEqual(status["due"], [])
+        before = self.file.read_bytes()
+        context = json.loads(self.run_cli("context", "sample", "overview", day=4))
+        self.assertEqual(context["due"], "2026-01-05")
+        correction = "January 2 answered in full, corrected to Pass. Open attempt dropped ungraded."
+        self.run_cli("checkpoint", "sample", "overview", "--stage", "complete", "--next", context["due"],
+                     "--log", correction, day=4)
+        lesson = progress.files.markdown_sections(self.folder / "lessons" / "overview.md")
+        self.assertIn("Next step: 2026-01-05", lesson["Checkpoint"])
+        self.assertIn("### 2026-01-04\n- " + correction, lesson["Session log"])
+        self.assertIn("### 2026-01-03\n- Awaiting clarification.", lesson["Session log"])
+        self.run_cli("review", "sample", "overview", "pass", day=4, error="not due")
+        self.assertEqual(self.file.read_bytes(), before)
 
     def test_regrade_replays_the_latest_review_from_its_starting_state(self):
         def regrade(grade, **kwargs):
@@ -152,6 +261,8 @@ class ProgressTests(unittest.TestCase):
         old = json.loads(self.file.read_text(encoding="utf-8"))
         del old["concepts"]["overview"]["last_review"]
         self.write("progress.json", old)
+        context = json.loads(self.run_cli("context", "sample", "overview", day=3))
+        self.assertEqual(context["last_review"], {"date": "2026-01-02", "result": "partial"})
         self.run_cli("regrade", "sample", "overview", "fail", day=2, error="only partial to pass")
         self.run_cli("regrade", "sample", "overview", "pass", day=2)
         self.assertEqual(self.entry()["status"], "retained")
@@ -534,6 +645,17 @@ class ProgressTests(unittest.TestCase):
         automatic = set(progress.files.COMMON_RULES).union(*progress.files.MODE_RULES.values())
         # Lessons and reviews consult the card criteria separately when enabled.
         self.assertEqual(set(sections) - automatic, {"Flashcards"})
+
+    def test_lessons_warmups_and_reviews_get_the_same_grading_rules(self):
+        for mode in ("learn", "review"):
+            with self.subTest(mode=mode):
+                guide = self.run_cli("guide", "sample", mode, "--rules-only")
+                self.assertIn("Grade what you asked", guide)
+                self.assertIn("A short, complete answer passes immediately", guide)
+                self.assertIn("Count both replies as one unaided attempt", guide)
+                self.assertIn("name the unmet requirement", guide)
+                self.assertIn("compare the original question and unaided replies", guide)
+                self.assertNotIn("An omitted essential step on a clear task is partial at best", guide)
 
     def test_guide_includes_adaptive_pacing_and_general_observations(self):
         (self.root / "tutor").mkdir()

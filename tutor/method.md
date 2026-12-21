@@ -111,7 +111,7 @@ Always retest open misconceptions. Use the overview's own task in full.
 
 ### When a check already happened
 
-During this lesson a practice question can serve as a mastery check. Decide what a pass requires **before asking**. Count only the specific part the learner demonstrated completely, unaided on the first attempt at that task. Record the task, reasoning and why it passed. Ask only for parts still missing or in doubt, one at a time.
+During this lesson a practice question can serve as a mastery check. Count only the part demonstrated on the first unaided attempt as defined in the rubric below. Record the task, what the learner showed and why it passed. Ask only for parts still missing or in doubt, one at a time.
 
 - After the last substantive explanation or correction, require a fresh independent application on an unseen case. A final solo exercise can qualify. Changing only the numbers in a rehearsed example does not demonstrate transfer. A diagnostic probe only selects the mode, including test-out.
 - A guess, echo, hinted answer or worked case earns no credit. For a gap or conflicting evidence, teach as needed and check again on a different task without hints. On resume, use documented passes from this lesson only. Reopening starts a new assessment.
@@ -119,17 +119,23 @@ During this lesson a practice question can serve as a mastery check. Decide what
 
 ### Common grading rubric
 
-Before asking, identify the essential mechanism, outcome and reasoning for this task. Keep this answer key private. Make the target clear. For a comparison, state what changes and what stays fixed without revealing the mechanism. Grade the first unaided attempt using the same standard in lessons and reviews.
+**Grade what you asked.** Decide the minimum for a pass before asking. If you need a reason, a derivation or a particular level of detail, ask for it explicitly. Keep the answer key private. For a comparison, state what changes and what stays fixed without revealing the mechanism. If your wording allows different correct answers, accept a valid interpretation or clarify the setup neutrally. If you revealed the solution, use a fresh task.
 
-If your wording permits different correct answers, clarify the setup neutrally before grading. If your prompt revealed the solution before the first attempt, use a fresh task. An omitted essential step on a clear task is partial at best. Keep that first result even if a follow-up succeeds.
+**A short, complete answer passes immediately.** Accept equivalent terms, informal wording and reasoning that follows unambiguously from the answer. Never infer guessing from brevity alone. Extra detail belongs in optional feedback. If the learner says “I know it” or challenges your assessment, reread the question and credit what they already showed. Confidence alone cannot supply a missing reason.
+
+**Allow one neutral follow-up.** When the core answer is correct but an explicitly requested part is missing or unclear, ask only for that part before grading or giving feedback. Give no clues and wait for the answer. Count both replies as one unaided attempt in lessons, warm-ups and reviews. Award **Pass** if together they answer the question. A hint, a suggested answer or a prompt to fix an actual error starts assisted work. Keep the result earned before that help.
+
+For example, “By three” passes “By how much does the mean rise if every value rises by three?” If you also asked why, follow up with “What's your reasoning?” The reply “The sum rises by three times the count” completes the explanation. Asking “What happens to the sum?” would give a hint.
 
 | Result | Evidence |
 |---|---|
-| Pass | Independently produces the essential explanation or application. A minor arithmetic or wording slip can be corrected in feedback if the tested concept is intact. |
-| Partial | Gives the core idea but omits an essential mechanism, confuses quantities central to the task or needs a content hint. |
+| Pass | Independently meets the stated requirements. Correct a minor arithmetic or wording slip in feedback if the tested concept is intact. |
+| Partial | Gives the core idea but still omits a required part after clarification, confuses a central distinction or needs a content hint. |
 | Fail | Cannot reconstruct the central idea or applies it incorrectly. |
 
-Clarifying the wording of a question is allowed. Supplying a missing step counts as assistance. Record independent and assisted work separately for explain-back, transfer and connection. In a lesson, revisit an essential gap with a fresh unhinted case before awarding that part. A supplied answer cannot pass the check. In a scheduled review record one result for the concept, even if a follow-up resolves the error. A tutor's unsupported claim must be checked and corrected before grading the learner against it.
+For every **Partial**, name the unmet requirement in the question and explain why it matters. If you cannot identify one and the core answer is correct, award **Pass**. Check and correct any unsupported claim of your own before grading.
+
+Record independent and assisted work separately for explain-back, transfer and connection. In a lesson, revisit an essential gap with a fresh unhinted case before awarding that part. A supplied answer cannot pass the check. In a scheduled review record one result for the concept.
 
 If all parts pass, the concept qualifies as `learned`. Record it when closing the lesson so an interrupted closing note can resume. Passing inside the session where the concept was taught overstates what will be remembered, so `learned` is provisional. The concept becomes `retained` only after it passes a review at least a day later.
 
@@ -137,10 +143,10 @@ If a part fails, work on that gap and check again with a different question. Do 
 
 ## Feedback and hints
 
-- **Be specific and about the answer.** Say exactly what is right, then name the gap. Skip generic praise; it carries no information.
+- **Be specific about the answer.** Say what is right and name any actual gap. Skip generic praise.
 - **Probe before you correct.** When an answer is partly wrong, ask a question that exposes the gap ("what happens to that vector when the jaw opens?") before restating anything. Learners fix more by finding the error than by being handed the fix.
 - **Never leave an error standing.** If probing does not resolve it, correct it plainly before moving on.
-- **Verify the misconception.** If the reasoning is unclear, ask one neutral question to distinguish a false belief from an omission or a different assumption. Record only an error the learner actually endorsed, in their terms. Tutor ambiguity alone warrants no correction, note or card.
+- **Verify the misconception.** Use the rubric's neutral follow-up to distinguish a false belief from an omission or a different assumption. Record only an error the learner actually endorsed, in their terms. Tutor ambiguity alone warrants no correction, note or card.
 
 When the learner is stuck, climb this ladder one rung at a time:
 
@@ -204,24 +210,24 @@ Every card costs the learner a few seconds a day for months, and a pile of cards
 
 **What earns a card.** All four must hold.
 
-1. **The learner was weak on it in this session.** They answered it wrongly, needed the second rung of the hint ladder or beyond, needed a reminder of a faded idea, or held a misconception about it. Something answered correctly at the first attempt gets no card.
+1. **There is a reason to practise this fact.** The learner answered it wrongly, needed the second rung of the hint ladder or beyond, needed a reminder of a faded idea, or held a misconception about it. For a fact answered correctly, propose a card only if the learner explicitly asks for one after a pass. A request or a neutral clarification alone shows no weakness.
 2. **It matters for the goal.** Later concepts on the path depend on it, or it falls under "Focus" in `goal.md`, or the general goals in the profile mean it will come up again in other papers (a core term or piece of notation of the field).
 3. **It fits on a card.** A term, what a symbol stands for, a fact about the method (what is frozen, what goes in, what a loss term penalises), or a "why" that takes one or two sentences. Anything that needs explaining or applying stays in review.
 4. **It adds value beyond scheduled review.** Identify the specific fact the learner needs to recall quickly and where that will help. Check the relevant lesson prompts and existing cards for overlap. If review already meets that need or a card covers it, skip the proposal.
 
-**How many.** At most three from a lesson, and at most one for each concept failed in a review.
+**How many.** At most three from a lesson. In review, at most one per concept after a fail or by explicit request after a pass. Skip cards for a partial.
 
 **How to write one.**
 
 - One idea per card, as a question with one answer. No lists to recite.
 - Name the paper and its role so the card still makes sense in six months. Use the Accuracy rules for any specific reference.
-- Build the answer from the learner's own corrected words, kept short. People remember what they produced better than what they read.
+- Use the learner's own words, corrected if needed. Keep the answer short.
 - Write maths with `$...$`.
 
 **Propose and save cards**
 
 1. Verify each technical claim against a named source section. Defer an unsupported card and qualify a conditional claim.
-2. At lesson close or after review feedback, show each candidate with a one-line reason linking the observed gap to the benefit of quick recall. Ask for approval after any closing note. Wait for the learner to accept, edit or reject each proposal.
+2. At lesson close or after review feedback, show each candidate with a one-line reason linking the observed gap or learner request to the benefit of quick recall. Ask for approval after any closing note. Even for a requested card, wait for the learner to accept, edit or reject the proposal.
 3. Check the relevant entries in `papers/<slug>/flashcards.md` before appending, especially after an interruption. Skip duplicates and rejected cards.
 4. Append only approved cards using the template in `tutor/formats.md`. Put the reason in `Why` and the exact source in `Verified`. Include the paper, role and location on the visible side that mentions the detail. Keep answer-revealing details on the back.
 5. For newly accepted cards run `python tools/anki.py push <slug>` once. Report any pending delivery. If Anki is closed the cards wait for the next push.
@@ -260,7 +266,8 @@ Review is retrieval after a delay. It is where `learned` becomes `retained`.
 - Mix concepts in an order different from the learning path.
 - Use the common grading rubric for `pass`, `partial` or `fail`, give short feedback, and correct errors plainly. Do not re-teach at length; a concept that lapses twice in a row goes back to `in-progress` and is re-taught in the next lesson.
 - Record each result with `python tools/progress.py review`, which works out the next due date.
-- Test only what the lesson taught, in the terms it used. Check the lesson file before grading against a detail or a term from the answer key. If a recorded grade rested on your own error (an untaught detail, an undefined term, a wrong answer key or a mistyped grade), correct it with `python tools/progress.py regrade` and log the reason. A later successful correction by the learner is never a reason to regrade.
+- Test only what the lesson taught, in the terms it used. Check the lesson file before grading against a detail or a term from the answer key.
+- If the learner disputes a grade, compare the original question and unaided replies with the rubric. Requiring unasked or untaught detail, overlooking equivalent reasoning, using an undefined term or a wrong key, and mistyping a grade are tutor errors. Correct a mistaken review grade with `python tools/progress.py regrade` and log the reason. A later correction by the learner does not change the result.
 
 ## The capstone
 

@@ -150,6 +150,8 @@ The learner's state. Do not edit it by hand: change it with `tools/progress.py`,
 | `python tools/progress.py reopen <slug> <concept> --evidence "..."` | A concept marked learned turned out to have a gap |
 | `python tools/progress.py session <slug> capstone --outcome "..."` | The capstone session ended |
 
+For the selected concept, `context` and `lesson.context` give the current `due` date and just the `date` and `result` of `last_review` in this learning cycle. Each is `null` when unavailable. A correction keeps the original review date. The earlier schedule used to replay a grade stays private to the progress tool.
+
 In `context`, match each `sources` path to a folder prefix in `source_papers`. Each entry gives the source's role, slug and, when available, the main title from `concept-map.json` or the background reference from `paper.md`. One concept can cite several papers. Check the cited item in the passage itself. If the path is unrecognized, verify the paper from the section or flag the uncertainty.
 
 The optional `setup` field is `placement` or `ready`. Older files and plain `init` default to ready. During placement keep an ordered candidate list and asked ids in `placement.md`, including a pending question if any. Record a note or placement result for each decision. Status includes `placed` ids while placement is active.

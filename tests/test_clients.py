@@ -64,6 +64,33 @@ class ClientTests(unittest.TestCase):
         self.assertIn("status [slug] --outcomes", read("tutor/workflows/status.md"))
         self.assertIn("--compare-from", read("tutor/workflows/status.md"))
 
+    def test_shared_workflows_preserve_the_attempt_and_gate_review_cards(self):
+        learn = read("tutor/workflows/learn.md")
+        review = read("tutor/workflows/review.md")
+        self.assertIn("**Review one concept** in `tutor/workflows/review.md`", learn)
+        for workflow in (learn, review):
+            self.assertIn("**Common grading rubric**", workflow)
+            self.assertIn("neutral follow-up", workflow)
+            self.assertIn("original question and the learner's first reply verbatim from the dated log", workflow)
+            self.assertIn("ask only the outstanding part", workflow)
+            self.assertIn("without feedback or rewording", workflow)
+        self.assertIn("Leave the review due", review)
+        self.assertIn("regrade <slug> <concept>", review)
+        self.assertIn("After a Pass, consider a card only on explicit request", review)
+        cards = read("tutor/method.md").split("## Flashcards\n", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("only if the learner explicitly asks", cards)
+        self.assertIn("wait for the learner to accept, edit or reject", cards)
+
+    def test_review_checks_saved_grade_before_resuming_and_schedule_after_correction(self):
+        workflow = read("tutor/workflows/review.md")
+        review, correction = workflow.split("## Reconsider a grade\n")
+        self.assertLess(review.index("on or before `last_review.date`"), review.index("restate the original"))
+        self.assertIn("Finish step 6 using `last_review.result`, `due`", review)
+        self.assertLess(correction.index("current `context`"), correction.index("regrade <slug>"))
+        self.assertLess(correction.index("regrade <slug>"), correction.index("status <slug> --brief"))
+        self.assertIn("Leave `--next` and the Stage date unchanged", correction)
+        self.assertIn("dropped ungraded", correction)
+
     def test_both_clients_use_isolated_reader_instructions(self):
         for role in ("paper-reader", "background-reader"):
             path = f"tutor/readers/{role}.md"

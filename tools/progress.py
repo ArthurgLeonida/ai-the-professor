@@ -208,6 +208,22 @@ def cmd_context(args, today):
     print(json.dumps(context, ensure_ascii=False))
 
 
+def last_review_summary(entry, sessions, key):
+    """Return only a grade from the current learning cycle, without the replay state."""
+    saved = entry.get("last_review")
+    # Relearning can finish without another start to clear the old snapshot.
+    if saved and saved["date"] > entry.get("learned_on", ""):
+        return {"date": saved["date"], "result": saved["result"]}
+    # Older schedules predate snapshots. A recorded grade always advances the due date.
+    if "review" in entry:
+        for session in reversed(sessions):
+            if (session.get("concept") == key and session["kind"] == "review"
+                    and session.get("outcome") in GRADES
+                    and entry["learned_on"] < session["date"] < entry["review"]["due"]):
+                return {"date": session["date"], "result": session["outcome"]}
+    return None
+
+
 def concept_context(folder, concept_map, progress, key):
     entry = progress["concepts"].get(key, {})
     context = files.lesson_context(folder, key, concept_map["path"], entry)
@@ -215,6 +231,8 @@ def concept_context(folder, concept_map, progress, key):
     context.update(
         position=concept_map["path"].index(key) + 1,
         status=status_of(progress, key),
+        due=entry.get("review", {}).get("due"),
+        last_review=last_review_summary(entry, progress["sessions"], key),
         prerequisites={key: status_of(progress, key) for key in concept["prerequisites"]},
         source_papers=files.source_papers(folder, concept_map, concept["sources"]),
         **{key: concept[key] for key in ("title", "kind", "role", "summary", "sources")},

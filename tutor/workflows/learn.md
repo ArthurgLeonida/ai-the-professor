@@ -32,14 +32,15 @@ Arguments are an optional paper slug and concept id. Teach one concept or run th
 3. For a new lesson, frame and probe using a relevant course or project from the guide when available. Check recall of faded ideas before relying on them. Follow the lesson loop.
 4. For a **resume**, continue at the saved step. Restore the example and terminology. Follow the guide for a pending prompt or recall question. For a missing checkpoint, reconstruct only verified facts and save the stage and next task.
 5. Address deferred questions when their topics arise. Record each resolution by target in `questions.json`. Save useful diagrams in `visuals/`.
-6. Apply **When a check already happened** in the guide. Check explain-back, transfer and connection separately. Keep a fresh unhinted application after teaching. Use the full overview task for overview.
+6. Apply **When a check already happened** and **Common grading rubric** in the guide. Check explain-back, transfer and connection separately. Keep a fresh unhinted application after teaching. Use the full overview task for overview.
 7. Teach any gaps and retry with a fresh case. Recheck open misconceptions. Proceed to closing only after all required parts pass.
 
 ## Save throughout the lesson
 
 1. After the probe, each check or any change of stage or pending task, save all changes together with `python tools/progress.py checkpoint <slug> <concept> --next "<exact task>"` and the relevant flags below. Skip unchanged fields and redundant saves. Never defer a pending prompt to a later turn.
    - Use `--stage` for a transition and `--example` for the current givens and reasoning. Use `teach` for gaps in the current lesson. Reserve `reteach` for reopening a previously mastered concept. Keep answers out of prompts.
-   - Use `--independent` for a demonstrated part with the task and reasoning. Use `--assisted` for help given and any remaining gap. Distinguish initial attempts from retries.
+   - Before a neutral follow-up, save the original question and first reply verbatim in `--log` and the exact pending question in `--next`. For a pending follow-up, restate the original question and the learner's first reply verbatim from the dated log, then ask only the outstanding part as saved in `--next`, without feedback or rewording.
+   - Use `--independent` for a demonstrated part with the task and reasoning, including any neutral clarification. Use `--assisted` for help given and any remaining gap. Distinguish initial attempts from retries.
    - Use `--log` for a significant event or decision. Include duration only if known and useful. See `tutor/formats.md` for names, review prompts, misconceptions and older records.
    - A shell rewrites `$`, backticks, quotation marks and backslashes inside an argument, and the saved text is then wrong with no error. Put only plain words on the command line, in single quotes. When any value contains maths, code or a quotation, write all the values with your file tool as one JSON object keyed by flag name to `papers/<slug>/checkpoint-values.json`, then run `python tools/progress.py checkpoint <slug> <concept> --values`. The helper reads the file, saves and deletes it.
 2. Before counting a saved pass, confirm it meets the guide's criteria for this lesson. A field label alone earns no credit.
