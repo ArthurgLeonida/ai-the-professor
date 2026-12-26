@@ -15,7 +15,7 @@ Arguments are an optional paper slug and optional `--outcomes [--compare-from YY
 Use this for `--outcomes` or a request to assess learning.
 
 1. Run `python tools/progress.py status [slug] --outcomes` instead of the brief form.
-2. Compare first, second and later delayed reviews with counts for each grade. Mention excluded records if any.
+2. Compare first, second and later delayed reviews with counts for each grade. An easy review is already counted as a pass. Use `by_delay` to see whether passes hold up after longer waits, and say so if partials and failures gather there. Mention excluded records if any.
 3. If the learner requests a comparison from a date, append `--compare-from YYYY-MM-DD`. Compare `before` and `since` by lesson completion date, including relearning. Report how many lessons lack a first delayed grade. The comparison omits placement passes, which use a different interval. The overall counts still include them.
 4. Account for differences in difficulty, assistance and actual delay when known. A lesson spanning the change may use both approaches. Avoid conclusions from small or incomplete groups. If new cases show weaker independent reasoning, restore separate fresh checks for those skills and reassess.
 5. When the learner asks about a specific concept in one paper, use its `context` command to discuss transfer to a new case, independence from hints and connections to the paper.

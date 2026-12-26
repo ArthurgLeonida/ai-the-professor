@@ -22,7 +22,7 @@ Arguments are an optional paper slug and concept id. Teach one concept or run th
 1. From the concept context, check the role, stage, working example, names, what worked before, open issues and any placement evidence. For an old or ambiguous record, consult the earlier Next step and only the relevant log entry.
 2. When `relearning` is set, use only checks from the new assessment. If the old checkpoint still says complete, recover the gap and save `--stage reteach --next "<specific gap>"` before proceeding. For an interrupted closing, resume at Close the lesson.
 3. Give the path position, the box this concept opens and the notebook page if applicable.
-4. For due reviews, follow **Review one concept** in `tutor/workflows/review.md` for up to three of the oldest due concepts. Reuse this guide.
+4. For each concept in `warmup` from `lesson`, follow **Review one concept** in `tutor/workflows/review.md`. It lists at most two, with a due prerequisite of this concept first. Reuse this guide. If the learner prefers to start the lesson, leave the reviews due and go on.
 5. After any warm-up, recheck `python tools/progress.py status <slug> --brief`. If a prerequisite reopened, stop and recommend its lesson.
 
 ## Teach and check

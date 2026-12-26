@@ -85,16 +85,16 @@ class ProgressTests(unittest.TestCase):
     def test_consecutive_failures(self):
         self.run_cli("init", "sample")
         self.learn()
-        for day, grade in enumerate(("fail", "partial", "fail"), 2):
+        for day, grade in ((2, "fail"), (3, "partial"), (5, "fail")):
             self.run_cli("review", "sample", "overview", grade, day=day)
         self.assertEqual(self.entry()["review"]["lapses_in_a_row"], 1)
-        self.run_cli("review", "sample", "overview", "fail", day=5)
+        self.run_cli("review", "sample", "overview", "fail", day=6)
         self.assertEqual(self.entry()["status"], "in-progress")
         self.assertNotIn("review", self.entry())
-        context = json.loads(self.run_cli("context", "sample", "overview", day=5))
+        context = json.loads(self.run_cli("context", "sample", "overview", day=6))
         self.assertIsNone(context["due"])
-        self.assertEqual(context["last_review"], {"date": "2026-01-05", "result": "fail"})
-        self.assertEqual(self.status(5)["reason"], "resume")
+        self.assertEqual(context["last_review"], {"date": "2026-01-06", "result": "fail"})
+        self.assertEqual(self.status(6)["reason"], "resume")
 
     def test_duplicate_reviews_and_mastery(self):
         self.run_cli("init", "sample")
@@ -104,7 +104,7 @@ class ProgressTests(unittest.TestCase):
         self.run_cli("review", "sample", "overview", "pass", day=2, error="not due")
         self.learn(day=2, error="reopen")
         self.assertEqual(self.entry()["status"], "retained")
-        self.assertEqual(self.entry()["review"]["due"], "2026-01-05")
+        self.assertEqual(self.entry()["review"]["due"], "2026-01-06")
 
     def save_review_follow_up(self, day):
         attempt = "Awaiting clarification. How much does the mean rise if each value rises by 3, and why? By 3."
@@ -133,9 +133,9 @@ class ProgressTests(unittest.TestCase):
         graded = json.loads(self.run_cli("context", "sample", "overview", day=3))
         self.assertIn("Stage: complete, 2026-01-02", graded["checkpoint"])
         self.assertEqual(graded["last_review"], {"date": "2026-01-03", "result": "pass"})
-        self.run_cli("checkpoint", "sample", "overview", "--stage", "complete", "--next", "Review on January 6",
+        self.run_cli("checkpoint", "sample", "overview", "--stage", "complete", "--next", "Review on January 8",
                      "--log", "The sum rises by 3 times the count. Pass, explained independently.", day=3)
-        self.assertEqual(self.entry()["review"]["due"], "2026-01-06")
+        self.assertEqual(self.entry()["review"]["due"], "2026-01-08")
         self.assertEqual(self.entry()["review"]["passes"], 1)
         self.assertEqual(progress.files.markdown_sections(lesson)["Session log"].count(attempt), 1)
         self.assertFalse((self.folder / "flashcards.md").exists())
@@ -149,41 +149,41 @@ class ProgressTests(unittest.TestCase):
         before = self.file.read_bytes()
 
         # The process stopped before step 6. The prompt and grade have the same date.
-        context = json.loads(self.run_cli("context", "sample", "overview", day=5))
+        context = json.loads(self.run_cli("context", "sample", "overview", day=6))
         self.assertIn("Stage: complete, 2026-01-02", context["checkpoint"])
         self.assertIn("Next step: " + prompt, context["checkpoint"])
         self.assertEqual(context["last_review"], {"date": "2026-01-02", "result": "pass"})
-        self.assertEqual(context["due"], "2026-01-05")
+        self.assertEqual(context["due"], "2026-01-06")
         self.run_cli("checkpoint", "sample", "overview", "--stage", "complete", "--next", context["due"],
-                     "--log", "Pass already recorded on January 2.", day=5)
+                     "--log", "Pass already recorded on January 2.", day=6)
         self.assertEqual(self.file.read_bytes(), before)
-        self.assertEqual(self.status(5)["due"], [{"concept": "overview", "due": "2026-01-05"}])
+        self.assertEqual(self.status(6)["due"], [{"concept": "overview", "due": "2026-01-06"}])
 
     def regrade_during_follow_up(self, day):
         self.run_cli("init", "sample")
         self.learn()
         self.run_cli("review", "sample", "overview", "partial", day=2)
-        self.save_review_follow_up(day=3)
+        self.save_review_follow_up(day=4)
         context = json.loads(self.run_cli("context", "sample", "overview", day=day))
-        self.assertIn("Stage: complete, 2026-01-03", context["checkpoint"])
+        self.assertIn("Stage: complete, 2026-01-04", context["checkpoint"])
         self.assertEqual(context["last_review"], {"date": "2026-01-02", "result": "partial"})
         self.run_cli("regrade", "sample", "overview", "pass", day=day)
         status = json.loads(self.run_cli("status", "sample", "--brief", day=day))
-        self.assertEqual(status["next_due"], "2026-01-05")
+        self.assertEqual(status["next_due"], "2026-01-06")
         return context["checkpoint"], status
 
     def test_regrade_still_due_preserves_follow_up_and_its_date(self):
-        original, status = self.regrade_during_follow_up(day=6)
-        self.assertEqual(status["due"], [{"concept": "overview", "due": "2026-01-05"}])
+        original, status = self.regrade_during_follow_up(day=7)
+        self.assertEqual(status["due"], [{"concept": "overview", "due": "2026-01-06"}])
         correction = "January 2 corrected to Pass. All requested parts were present."
-        self.run_cli("checkpoint", "sample", "overview", "--log", correction, day=6)
-        context = json.loads(self.run_cli("context", "sample", "overview", day=6))
+        self.run_cli("checkpoint", "sample", "overview", "--log", correction, day=7)
+        context = json.loads(self.run_cli("context", "sample", "overview", day=7))
         self.assertEqual(context["checkpoint"], original)
         self.assertEqual(context["last_review"], {"date": "2026-01-02", "result": "pass"})
         log = progress.files.markdown_sections(self.folder / "lessons" / "overview.md")["Session log"]
-        self.assertIn("### 2026-01-03\n- Awaiting clarification.", log)
-        self.assertIn("### 2026-01-06\n- " + correction, log)
-        self.run_cli("review", "sample", "overview", "pass", day=6)
+        self.assertIn("### 2026-01-04\n- Awaiting clarification.", log)
+        self.assertIn("### 2026-01-07\n- " + correction, log)
+        self.run_cli("review", "sample", "overview", "pass", day=7)
         self.assertEqual(self.entry()["review"]["passes"], 2)
 
     def test_context_excludes_old_grades_after_relearning(self):
@@ -197,19 +197,19 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual(context["due"], "2026-01-05")
 
     def test_regrade_no_longer_due_drops_follow_up_ungraded(self):
-        _, status = self.regrade_during_follow_up(day=4)
+        _, status = self.regrade_during_follow_up(day=5)
         self.assertEqual(status["due"], [])
         before = self.file.read_bytes()
-        context = json.loads(self.run_cli("context", "sample", "overview", day=4))
-        self.assertEqual(context["due"], "2026-01-05")
+        context = json.loads(self.run_cli("context", "sample", "overview", day=5))
+        self.assertEqual(context["due"], "2026-01-06")
         correction = "January 2 answered in full, corrected to Pass. Open attempt dropped ungraded."
         self.run_cli("checkpoint", "sample", "overview", "--stage", "complete", "--next", context["due"],
-                     "--log", correction, day=4)
+                     "--log", correction, day=5)
         lesson = progress.files.markdown_sections(self.folder / "lessons" / "overview.md")
-        self.assertIn("Next step: 2026-01-05", lesson["Checkpoint"])
-        self.assertIn("### 2026-01-04\n- " + correction, lesson["Session log"])
-        self.assertIn("### 2026-01-03\n- Awaiting clarification.", lesson["Session log"])
-        self.run_cli("review", "sample", "overview", "pass", day=4, error="not due")
+        self.assertIn("Next step: 2026-01-06", lesson["Checkpoint"])
+        self.assertIn("### 2026-01-05\n- " + correction, lesson["Session log"])
+        self.assertIn("### 2026-01-04\n- Awaiting clarification.", lesson["Session log"])
+        self.run_cli("review", "sample", "overview", "pass", day=5, error="not due")
         self.assertEqual(self.file.read_bytes(), before)
 
     def test_regrade_replays_the_latest_review_from_its_starting_state(self):
@@ -228,7 +228,7 @@ class ProgressTests(unittest.TestCase):
         self.assertIn("partial corrected to pass", regrade("pass", day=4))
         self.assertEqual(self.entry()["status"], "retained")
         self.assertEqual(self.entry()["review"],
-                         {"due": "2026-01-05", "interval_days": 3, "passes": 1, "lapses_in_a_row": 0})
+                         {"due": "2026-01-06", "interval_days": 4, "passes": 1, "lapses_in_a_row": 0})
         self.assertEqual(stored()["sessions"][-1],
                          {"date": "2026-01-02", "kind": "review", "concept": "overview",
                           "outcome": "pass", "regraded_from": "partial"})
@@ -246,7 +246,7 @@ class ProgressTests(unittest.TestCase):
         regrade("pass", day=3)
         self.assertEqual(self.entry()["status"], "retained")
         self.assertEqual(self.entry()["review"],
-                         {"due": "2026-01-06", "interval_days": 3, "passes": 1, "lapses_in_a_row": 0})
+                         {"due": "2026-01-07", "interval_days": 4, "passes": 1, "lapses_in_a_row": 0})
         self.run_cli("validate", "sample", day=3)
 
         # Once a new lesson has started, the failed review stands.
@@ -259,7 +259,9 @@ class ProgressTests(unittest.TestCase):
         self.learn()
         self.run_cli("review", "sample", "overview", "partial", day=2)
         old = json.loads(self.file.read_text(encoding="utf-8"))
+        # A partial used to leave a one-day interval in place, and no saved state.
         del old["concepts"]["overview"]["last_review"]
+        old["concepts"]["overview"]["review"].update(due="2026-01-03", interval_days=1)
         self.write("progress.json", old)
         context = json.loads(self.run_cli("context", "sample", "overview", day=3))
         self.assertEqual(context["last_review"], {"date": "2026-01-02", "result": "partial"})
@@ -267,9 +269,9 @@ class ProgressTests(unittest.TestCase):
         self.run_cli("regrade", "sample", "overview", "pass", day=2)
         self.assertEqual(self.entry()["status"], "retained")
         self.assertEqual(self.entry()["review"],
-                         {"due": "2026-01-05", "interval_days": 3, "passes": 1, "lapses_in_a_row": 0})
+                         {"due": "2026-01-06", "interval_days": 4, "passes": 1, "lapses_in_a_row": 0})
         self.run_cli("regrade", "sample", "overview", "partial", day=2)
-        self.assertEqual(self.entry()["review"]["due"], "2026-01-03")
+        self.assertEqual(self.entry()["review"]["due"], "2026-01-04")
 
     def test_prerequisites_and_capstone(self):
         self.run_cli("init", "sample")
@@ -299,6 +301,80 @@ class ProgressTests(unittest.TestCase):
         self.learn("result")
         self.assertEqual(self.status(2)["command"], "professor review sample")
 
+    def test_interval_grows_with_the_grade_and_the_days_remembered(self):
+        def on_time(grade):
+            steps = [progress.FIRST_INTERVAL]
+            while steps[-1] < progress.MAX_INTERVAL:
+                steps.append(progress.next_interval(grade, steps[-1], 0))
+            return steps
+
+        self.assertEqual(on_time("pass"), [1, 4, 10, 25, 63, 150])
+        self.assertEqual(on_time("easy"), [1, 7, 28, 112, 150])
+        for grade, interval, late, expected in (
+                ("pass", 4, 2, 15), ("easy", 4, 2, 24),
+                # Credit for waiting stops at double the interval, and an early date earns none.
+                ("pass", 4, 4, 20), ("pass", 4, 300, 20), ("pass", 4, -2, 10),
+                ("partial", 1, 9, 2), ("partial", 7, 9, 7), ("partial", 63, 0, 14), ("fail", 63, 9, 1)):
+            with self.subTest(grade=grade, interval=interval, late=late):
+                self.assertEqual(progress.next_interval(grade, interval, late), expected)
+
+    def test_easy_review_waits_longer_and_can_be_lowered(self):
+        self.run_cli("init", "sample")
+        self.learn()
+        self.assertIn("interval 7 days", self.run_cli("review", "sample", "overview", "easy", day=2))
+        self.assertEqual(self.entry()["status"], "retained")
+        self.assertEqual(self.entry()["review"],
+                         {"due": "2026-01-09", "interval_days": 7, "passes": 1, "lapses_in_a_row": 0})
+        context = json.loads(self.run_cli("context", "sample", "overview", day=2))
+        self.assertEqual(context["last_review"], {"date": "2026-01-02", "result": "easy"})
+        self.run_cli("regrade", "sample", "overview", "pass", day=2)
+        self.assertEqual(self.entry()["review"],
+                         {"due": "2026-01-06", "interval_days": 4, "passes": 1, "lapses_in_a_row": 0})
+        self.run_cli("validate", "sample", day=2)
+
+    def test_schedule_from_before_adaptive_intervals_keeps_working(self):
+        self.run_cli("init", "sample")
+        self.learn()
+        data = json.loads(self.file.read_text(encoding="utf-8"))
+        # The former schedule moved a 35-day interval to 75 days, however late the review was.
+        data["concepts"]["overview"].update(
+            status="retained", learned_on="2025-10-01",
+            review={"due": "2026-03-17", "interval_days": 75, "passes": 5, "lapses_in_a_row": 0},
+            last_review={"date": "2026-01-01", "result": "pass", "status": "retained", "review": {
+                "due": "2025-12-22", "interval_days": 35, "passes": 4, "lapses_in_a_row": 0}})
+        data["sessions"] = [{"date": "2026-01-01", "kind": "review", "concept": "overview", "outcome": "pass"}]
+        self.write("progress.json", data)
+        # Nothing moves until the next grade.
+        self.assertEqual(self.status(2)["next_due"], "2026-03-17")
+        self.run_cli("validate", "sample")
+        # A correction applies the current rule to the saved state, with the same result each time.
+        for _ in range(2):
+            self.run_cli("regrade", "sample", "overview", "partial", day=2)
+            self.assertEqual(self.entry()["review"],
+                             {"due": "2026-01-15", "interval_days": 14, "passes": 4, "lapses_in_a_row": 0})
+            self.run_cli("regrade", "sample", "overview", "pass", day=2)
+            self.assertEqual(self.entry()["review"],
+                             {"due": "2026-04-24", "interval_days": 113, "passes": 5, "lapses_in_a_row": 0})
+        self.run_cli("validate", "sample")
+
+    def test_warmup_starts_with_a_due_prerequisite_and_stops_at_two(self):
+        self.run_cli("init", "sample")
+        for day, key in enumerate(self.data["path"][:3], 1):
+            self.learn(key, day=day)
+
+        def warmup(day):
+            lesson = json.loads(self.run_cli("lesson", "sample", day=day))
+            self.assertEqual(lesson["schedule"]["action"], "learn")
+            return [item["concept"] for item in lesson["warmup"]]
+
+        self.assertEqual(warmup(1), [])
+        self.assertEqual(warmup(3), ["overview", "basis"])
+        self.assertEqual(warmup(4), ["method", "overview"])
+        # The prerequisite counts even when a long backlog hides it from the brief status.
+        backlog = [{"concept": f"c{n}", "due": f"2026-01-{n:02}"} for n in range(1, 13)]
+        self.assertEqual(progress.warmup_reviews(backlog, {"c11": "learned", "c12": "learned"}),
+                         [backlog[10], backlog[0]])
+
     def test_brief_status_bounds_backlog_and_preserves_full_report(self):
         def brief(*slug):
             return json.loads(self.run_cli("status", *slug, "--brief", day=2))
@@ -325,13 +401,13 @@ class ProgressTests(unittest.TestCase):
         self.run_cli("init", "sample")
         self.run_cli("learned", "sample", "basis", "--placement", "--evidence", "private")
         self.learn()
-        for day, result in ((2, "partial"), (3, "pass"), (6, "pass")):
+        for day, result in ((2, "partial"), (4, "pass"), (9, "easy")):
             self.run_cli("review", "sample", "overview", result, day=day)
-        self.run_cli("review", "sample", "basis", "fail", day=8)
+        self.run_cli("review", "sample", "basis", "fail", day=9)
         snapshot = self.file.read_bytes()
         with progress.progress_lock("sample"):
-            report = json.loads(self.run_cli("status", "sample", "--outcomes", day=8))
-            aggregate = json.loads(self.run_cli("status", "--outcomes", day=8))
+            report = json.loads(self.run_cli("status", "sample", "--outcomes", day=9))
+            aggregate = json.loads(self.run_cli("status", "--outcomes", day=9))
         self.assertEqual(aggregate, [report])
         self.assertEqual(snapshot, self.file.read_bytes())
         self.assertNotIn("private", str(report))
@@ -341,8 +417,13 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual(results["second"], {"pass": 1, "partial": 0, "fail": 0})
         self.assertEqual(results["later"], results["second"])
         self.assertEqual(results["excluded"], 0)
-        self.assertEqual(report, json.loads(self.run_cli("status", "sample", "--brief", day=8)))
-        self.assertNotIn("delayed_reviews", self.status(8))
+        # Easy is one of the passes, and the actual delay is counted, not the scheduled one.
+        self.assertEqual(results["easy"], 1)
+        self.assertEqual(results["by_delay"], {
+            "1-6": {"pass": 2, "partial": 1, "fail": 0}, "7-20": {"pass": 0, "partial": 0, "fail": 1},
+            "21-59": {"pass": 0, "partial": 0, "fail": 0}, "60+": {"pass": 0, "partial": 0, "fail": 0}})
+        self.assertEqual(report, json.loads(self.run_cli("status", "sample", "--brief", day=9)))
+        self.assertNotIn("delayed_reviews", self.status(9))
 
     def test_outcomes_require_a_delay_and_restart_after_relearning(self):
         self.run_cli("init", "sample")
@@ -364,18 +445,18 @@ class ProgressTests(unittest.TestCase):
         self.run_cli("init", "sample")
         self.run_cli("learned", "sample", "basis", "--placement", "--evidence", "private")
         self.learn()
-        self.run_cli("review", "sample", "overview", "pass", day=3)
-        self.run_cli("review", "sample", "overview", "partial", day=6)
-        self.run_cli("reopen", "sample", "overview", "--evidence", "gap", day=6)
-        self.learn(day=6)
-        self.run_cli("review", "sample", "overview", "fail", day=7)
-        self.run_cli("review", "sample", "basis", "pass", day=8)
-        self.learn("method", day=8)
+        self.run_cli("review", "sample", "overview", "easy", day=3)
+        self.run_cli("review", "sample", "overview", "partial", day=11)
+        self.run_cli("reopen", "sample", "overview", "--evidence", "gap", day=11)
+        self.learn(day=11)
+        self.run_cli("review", "sample", "overview", "fail", day=12)
+        self.run_cli("review", "sample", "basis", "pass", day=12)
+        self.learn("method", day=12)
         args = ("status", "sample", "--outcomes")
-        old = self.run_cli(*args, day=8)
+        old = self.run_cli(*args, day=12)
         snapshot = self.file.read_bytes()
         with progress.progress_lock("sample"):
-            report = json.loads(self.run_cli(*args, "--compare-from", "2026-01-03", day=8))
+            report = json.loads(self.run_cli(*args, "--compare-from", "2026-01-03", day=12))
         self.assertEqual(self.file.read_bytes(), snapshot)
         comparison = report["delayed_reviews"].pop("comparison")
         self.assertEqual(report, json.loads(old))
@@ -388,10 +469,21 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual((since["lessons"], since["without_first"]), (2, 1))
         self.assertEqual(since["first"], {"pass": 0, "partial": 0, "fail": 1})
         self.assertEqual(sum(since["second"].values()), 0)
-        boundary = json.loads(self.run_cli(*args, "--compare-from", "2026-01-06", day=8))
+        boundary = json.loads(self.run_cli(*args, "--compare-from", "2026-01-11", day=12))
         self.assertEqual(boundary["delayed_reviews"]["comparison"]["since"], since)
         self.run_cli(*args, "--compare-from", "2026-02-30", error="YYYY-MM-DD")
         self.run_cli("status", "--compare-from", "2026-01-01", error="requires --outcomes")
+
+    def test_outcomes_group_grades_by_the_actual_delay(self):
+        day = progress.dt.date(2026, 1, 1)
+        sessions = [{"date": day.isoformat(), "kind": "learn", "concept": "overview", "outcome": "learned"}]
+        for delay in (1, 6, 7, 20, 21, 59, 60, 400):
+            day += progress.dt.timedelta(days=delay)
+            sessions.append({"date": day.isoformat(), "kind": "review", "concept": "overview", "outcome": "easy"})
+        report = progress.delayed_reviews(sessions)
+        self.assertEqual({band: grades["pass"] for band, grades in report["by_delay"].items()},
+                         {"1-6": 2, "7-20": 2, "21-59": 2, "60+": 2})
+        self.assertEqual((report["easy"], report["excluded"]), (8, 0))
 
     def test_lesson_loads_the_same_guide_context_and_schedule_once(self):
         (self.root / "tutor").mkdir()

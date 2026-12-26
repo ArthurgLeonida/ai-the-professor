@@ -1,6 +1,6 @@
 # Review
 
-The paper slug is optional. A lesson warm-up uses its existing guide and goes straight to **Review one concept** for up to three of the oldest due concepts.
+The paper slug is optional. A lesson warm-up uses its existing guide and goes straight to **Review one concept** for each concept in `warmup`.
 
 ## Start a standalone review
 
@@ -18,7 +18,7 @@ The paper slug is optional. A lesson warm-up uses its existing guide and goes st
    - For an ungraded attempt, recover the replies from the dated log. If the pending prompt was answered, go to step 4 with the saved replies. Resume an unanswered prompt as written. For a pending follow-up, restate the original question and the learner's first reply verbatim from the dated log, then ask only the outstanding part as saved in `--next`, without feedback or rewording.
    - For a fresh attempt, ask one application or explanation question aimed at a weak point and wait without hinting.
 4. Apply **Common grading rubric**. Pass a complete answer immediately. Before asking the one neutral follow-up, save `checkpoint` with `--stage complete`, the exact follow-up in `--next` and the original question and first reply verbatim in `--log` marked as awaiting clarification. Leave the review due. Ask and wait before giving feedback or recording a grade. Grade both replies together, even on resume. Explain any unmet requirement for a Partial.
-5. Record one result with `python tools/progress.py review <slug> <concept> pass|partial|fail`. If interrupted, check the due date and recorded result before retrying.
+5. Record one result with `python tools/progress.py review <slug> <concept> easy|pass|partial|fail`. Choose between `easy` and `pass` by the guide's Review section. If interrupted, check the due date and recorded result before retrying.
 6. After recording the result, save the lesson once with `python tools/progress.py checkpoint <slug> <concept> --stage complete --next "<next review>" --review "<priorities>" --log "<question, replies, grade and reason>"`. Include any follow-up and distinguish help from independent work. If progress returned to `in-progress`, use `--stage reteach` and the specific gap as the next step instead.
 7. In the same save, use `--resolve` only for independently corrected misconceptions. Use `--open` only for a confirmed error. For text with maths, code or a quotation, pass the values through `checkpoint-values.json` and `--values`. See `tutor/formats.md` for exact arguments and older lessons.
 8. Address deferred questions for this concept after grading. Save resolutions by target in `questions.json`.
@@ -27,7 +27,7 @@ The paper slug is optional. A lesson warm-up uses its existing guide and goes st
 ## Reconsider a grade
 
 1. Read the current `context` and use the date check in **Review one concept** step 3 to identify any newer unfinished attempt. Use the original disputed exchange or recover it from the relevant dated log. If evidence is missing, ask for it. Reassess the question and unaided replies under the guide's rubric, even if the next review is weeks away.
-2. Explain what the learner already demonstrated and any remaining requirement. If you graded the concept's latest review incorrectly, run `python tools/progress.py regrade <slug> <concept> pass|partial|fail` once. Never add another review for a dispute.
+2. Explain what the learner already demonstrated and any remaining requirement. If you graded the concept's latest review incorrectly, run `python tools/progress.py regrade <slug> <concept> easy|pass|partial|fail` once. Lower an easy review to `pass` whenever the learner says it was hard. Never add another review for a dispute.
 3. Run `python tools/progress.py status <slug> --brief` and report the revised schedule. If the concept is absent from the oldest eight, check its updated `context` for the individual `due` date.
    - If a newer attempt is open and the concept is still due, append only the correction and reason with `checkpoint` and `--log`. Leave `--next` and the Stage date unchanged. Resume the pending follow-up or other unfinished task at **Review one concept** step 3.
    - If a newer attempt is open and the concept is no longer due, set `--next` to the new review date. In `--log`, explain the correction and record that the open attempt was dropped ungraded. If progress returned to `in-progress`, use the reteaching instructions in step 6 instead of a date.

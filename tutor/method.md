@@ -18,7 +18,7 @@ A fluent explanation feels like learning to the person receiving it, and mostly 
 
 One lesson covers one concept. Work through these steps in order. Each of your messages carries one step or part of one.
 
-1. **Warm-up.** If concepts from this paper are due for review, ask up to three retrieval questions first (see "Review"). Skip this if nothing is due.
+1. **Warm-up.** If concepts from this paper are due for review, ask up to two retrieval questions first, starting with a due prerequisite (see "Review"). Skip this if nothing is due or the learner prefers to start the lesson.
 2. **Frame.** In two or three sentences, say what the concept is for and where the paper needs it. Do not explain the concept yet.
 3. **Probe.** Ask one or two questions that show what the learner already knows about this concept and its prerequisites. Use the answers to choose the mode (next section).
 4. **Teach** in the chosen mode, moving from a concrete example, to a picture, to the formal version (see "Representations").
@@ -265,7 +265,8 @@ Review is retrieval after a delay. It is where `learned` becomes `retained`.
 - Prefer questions that need the concept applied or explained over questions that ask for a definition. Vary the wording from the original lesson.
 - Mix concepts in an order different from the learning path.
 - Use the common grading rubric for `pass`, `partial` or `fail`, give short feedback, and correct errors plainly. Do not re-teach at length; a concept that lapses twice in a row goes back to `in-progress` and is re-taught in the next lesson.
-- Record each result with `python tools/progress.py review`, which works out the next due date.
+- Record a Pass as `easy` when the first reply alone met every stated requirement, your feedback had nothing to correct or complete in the required reasoning, and the learner did not call it a guess or a struggle. Detail you add beyond the question does not count against it. Speed, length and fluency are no evidence. When in doubt record `pass`. An easy review is a Pass under every other rule and only lengthens the wait.
+- Record each result with `python tools/progress.py review`, which works out the next due date. Tell the learner the grade and that date. If they then say an easy review was hard, lower it to `pass` with `regrade`. Their word alone cannot raise a grade to `easy`.
 - Test only what the lesson taught, in the terms it used. Check the lesson file before grading against a detail or a term from the answer key.
 - If the learner disputes a grade, compare the original question and unaided replies with the rubric. Requiring unasked or untaught detail, overlooking equivalent reasoning, using an undefined term or a wrong key, and mistyping a grade are tutor errors. Correct a mistaken review grade with `python tools/progress.py regrade` and log the reason. A later correction by the learner does not change the result.
 

@@ -14,8 +14,8 @@ dates, review intervals and the JSON itself are always right.
     python tools/progress.py checkpoint <slug> <concept> [--stage probe] [--next '...'] [--log '...'] [--values]
     python tools/progress.py learned <slug> <concept> --evidence "..." [--placement]
     python tools/progress.py note <slug> <concept> --evidence "..."
-    python tools/progress.py review <slug> <concept> pass|partial|fail
-    python tools/progress.py regrade <slug> <concept> pass|partial|fail
+    python tools/progress.py review <slug> <concept> easy|pass|partial|fail
+    python tools/progress.py regrade <slug> <concept> easy|pass|partial|fail
     python tools/progress.py reopen <slug> <concept> --evidence "..."
     python tools/progress.py session <slug> <kind> [--concept id] [--outcome text]
 
@@ -42,12 +42,18 @@ ROOT = Path(__file__).resolve().parent.parent
 PAPERS = ROOT / "papers"
 
 DONE = files.DONE
-GRADES = ("pass", "partial", "fail")
-LADDER = (1, 3, 7, 16, 35, 75, 150)
+GRADES = ("easy", "pass", "partial", "fail")
+# Rules of thumb, explained in tutor/research.md.
+FIRST_INTERVAL = 1
 PLACEMENT_INTERVAL = 7
+PARTIAL_RANGE = (2, 14)
+MAX_INTERVAL = 150
 LAPSES_BEFORE_RETEACH = 2
-WARMUP_LIMIT = 3
+WARMUP_LIMIT = 2
+BACKLOG_LIMIT = 3
 REVIEW_LIMIT = 8
+# Lower bounds, in days, of the actual delays that the outcome report groups together.
+DELAY_BANDS = ((60, "60+"), (21, "21-59"), (7, "7-20"), (1, "1-6"))
 
 
 def fail(message):
@@ -153,6 +159,12 @@ def due_reviews(progress, today):
     return sorted(due)
 
 
+def warmup_reviews(due, prerequisites):
+    """Choose the reviews that open a lesson: the oldest due prerequisite, then the oldest of the rest."""
+    first = next((item for item in due if item["concept"] in prerequisites), None)
+    return sorted(due, key=lambda item: item is not first)[:WARMUP_LIMIT]
+
+
 def missing_prerequisites(concept_map, progress, key):
     concept = next(c for c in concept_map["concepts"] if c["id"] == key)
     return [p for p in concept["prerequisites"] if status_of(progress, p) not in DONE]
@@ -250,6 +262,7 @@ def cmd_lesson(args, today):
             require_concept(concept_map, key)
             folder = paper_dir(args.slug)
             result["context"] = concept_context(folder, concept_map, progress, key)
+            result["warmup"] = warmup_reviews(report["due"], result["context"]["prerequisites"])
             result["material"] = "\n\n".join(files.study_material(ROOT, folder, "learn"))
             if key == "overview":
                 result["titles"] = [item["title"] for item in report["path"]]
@@ -271,14 +284,19 @@ def cmd_validate(args, today):
 # ------------------------------------------------------------------ status
 
 def delayed_reviews(sessions, compare_from=None):
-    """Count grades by review number since learning, including earlier learning cycles."""
+    """Count grades by review number since learning, including earlier learning cycles.
+
+    An easy review counts as a pass, so that totals stay comparable with reviews recorded
+    before that grade existed. `easy` says how many of the passes were easy.
+    """
     groups = ("first", "second", "later")
     grades = ("pass", "partial", "fail")
 
     def empty():
         return {group: dict.fromkeys(grades, 0) for group in groups}
 
-    counts = empty()
+    counts = {**empty(), "easy": 0,
+              "by_delay": {label: dict.fromkeys(grades, 0) for _, label in reversed(DELAY_BANDS)}}
     if compare_from:
         # Placement skips teaching and has a different first review interval.
         comparison = {"from": compare_from, "placements_omitted": 0}
@@ -304,11 +322,16 @@ def delayed_reviews(sessions, compare_from=None):
             previous.pop(key, None)
         elif kind == "review":
             # Unlinked, ungraded, same-day and out-of-order records prove no delay.
-            if key not in previous or outcome not in grades or date <= previous[key][0]:
+            if key not in previous or outcome not in GRADES or date <= previous[key][0]:
                 excluded += 1
                 continue
-            _, index, cohort = previous[key]
+            last_date, index, cohort = previous[key]
+            if outcome == "easy":
+                counts["easy"] += 1
+                outcome = "pass"
             counts[groups[index]][outcome] += 1
+            delay = (dt.date.fromisoformat(date) - dt.date.fromisoformat(last_date)).days
+            counts["by_delay"][next(label for least, label in DELAY_BANDS if delay >= least)][outcome] += 1
             if cohort is not None:
                 cohort[groups[index]][outcome] += 1
                 if index == 0:
@@ -357,7 +380,7 @@ def schedule_data(slug, today, *, outcomes=False, compare_from=None):
     if reason == "placement":
         result["placed"] = list(progress["concepts"])
         return result, concept_map, progress
-    if len(due) > WARMUP_LIMIT or (due and not key):
+    if len(due) > BACKLOG_LIMIT or (due and not key):
         action = "review"
     elif key:
         action = "learn"
@@ -498,7 +521,7 @@ def cmd_learned(args, today):
     else:
         check_ready(concept_map, progress, args.concept)
     entry = entry_for(progress, args.concept)
-    interval = PLACEMENT_INTERVAL if args.placement else LADDER[0]
+    interval = PLACEMENT_INTERVAL if args.placement else FIRST_INTERVAL
     due = today + dt.timedelta(days=interval)
     entry.update({
         "status": "learned",
@@ -539,34 +562,45 @@ def cmd_review(args, today):
     print(f"{args.concept}: {args.result}; {message}")
 
 
+def next_interval(result, interval, days_late):
+    """Return the days until the next review.
+
+    A success is credited with the days the learner actually went without a review, up to
+    double the scheduled interval, so one long absence cannot push a concept out of sight.
+    """
+    credited = interval + min(max(days_late, 0), interval)
+    if result == "easy":
+        return min(max(7, 4 * credited), MAX_INTERVAL)
+    if result == "pass":
+        return min(max(4, (5 * credited + 1) // 2), MAX_INTERVAL)  # 2.5 times, rounded up
+    if result == "partial":
+        shortest, longest = PARTIAL_RANGE
+        return min(max(shortest, interval), longest)
+    return FIRST_INTERVAL
+
+
 def apply_review(entry, result, day):
     """Move the schedule for one grade given on `day` and describe the outcome."""
     review = entry["review"]
-    interval = review["interval_days"]
-    if result == "pass":
-        interval = next((step for step in LADDER if step > interval), LADDER[-1])
-        review.update({"interval_days": interval, "passes": review.get("passes", 0) + 1, "lapses_in_a_row": 0})
-        review["due"] = (day + dt.timedelta(days=interval)).isoformat()
-        learned_on = dt.date.fromisoformat(entry.get("learned_on", day.isoformat()))
-        if entry["status"] == "learned" and day > learned_on:
-            entry["status"] = "retained"
-        return f"{entry['status']}; next review due {review['due']}"
-    if result == "partial":
-        review["lapses_in_a_row"] = 0
-        review["due"] = (day + dt.timedelta(days=interval)).isoformat()
-        return f"{entry['status']}; interval kept, next review due {review['due']}"
-    lapses = review.get("lapses_in_a_row", 0) + 1
+    lapses = review.get("lapses_in_a_row", 0) + 1 if result == "fail" else 0
     if lapses >= LAPSES_BEFORE_RETEACH:
         entry["status"] = "in-progress"
         del entry["review"]
         return "failed twice in a row; back to in-progress, the next lesson re-teaches it"
-    review.update({"interval_days": LADDER[0], "lapses_in_a_row": lapses})
-    review["due"] = (day + dt.timedelta(days=LADDER[0])).isoformat()
-    return f"{entry['status']}; next review due {review['due']}"
+    days_late = (day - dt.date.fromisoformat(review["due"])).days
+    interval = next_interval(result, review["interval_days"], days_late)
+    due = (day + dt.timedelta(days=interval)).isoformat()
+    review.update({"due": due, "interval_days": interval, "lapses_in_a_row": lapses})
+    if result in ("easy", "pass"):
+        review["passes"] = review.get("passes", 0) + 1
+        learned_on = dt.date.fromisoformat(entry.get("learned_on", day.isoformat()))
+        if entry["status"] == "learned" and day > learned_on:
+            entry["status"] = "retained"
+    return f"{entry['status']}; next review due {due}, interval {interval} day{'s' * (interval != 1)}"
 
 
 def cmd_regrade(args, today):
-    """Replace the grade of a concept's latest review when the tutor graded it wrongly."""
+    """Replace the grade of a concept's latest review and recalculate its schedule."""
     concept_map = load_map(args.slug)
     require_concept(concept_map, args.concept)
     progress = load_progress(args.slug, concept_map, allow_placement=False)
@@ -581,9 +615,9 @@ def cmd_regrade(args, today):
     if saved and (saved["date"], saved["result"]) != (session["date"], old):
         fail("the saved review state does not match the session log")
     if not saved:
-        # Older reviews, and reviews followed by a new lesson, have no saved state. A partial
-        # changes only the due date and clears lapses, which a pass clears too, so that one
-        # correction can be rebuilt.
+        # Older reviews, and reviews followed by a new lesson, have no saved state. In those
+        # records a partial changed only the due date and cleared lapses, which a pass clears
+        # too, so that one correction can be rebuilt.
         if old != "partial" or args.result != "pass" or "review" not in entry:
             fail("the state before this review was not kept; only partial to pass can be rebuilt")
         saved = {"date": session["date"], "result": old, "status": entry["status"], "review": dict(entry["review"])}

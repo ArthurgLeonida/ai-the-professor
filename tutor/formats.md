@@ -134,7 +134,7 @@ The learner's state. Do not edit it by hand: change it with `tools/progress.py`,
 | `python tools/progress.py status [slug] --brief` | Compact JSON for study sessions. Omits the path and placement list. `due_count` is the total and `due` contains the oldest eight at most |
 | `python tools/progress.py status [slug] --outcomes` | Brief status plus delayed review grades, for on-demand learning reports |
 | `python tools/progress.py status [slug] --outcomes --compare-from YYYY-MM-DD` | The same, with first, second and later grades split into lessons finished before and since that date. Placement passes are left out of the split |
-| `python tools/progress.py lesson <slug> [concept]` | One read at the start of a lesson: the brief schedule, the context of the next or named concept, and the learner's study history, preferences, goal and paper orientation. Changes nothing |
+| `python tools/progress.py lesson <slug> [concept]` | One read at the start of a lesson: the brief schedule, the context of the next or named concept, the due reviews to open with (`warmup`), and the learner's study history, preferences, goal and paper orientation. Changes nothing |
 | `python tools/progress.py guide <slug> learn --rules-only` | The teaching rules alone, for a lesson that already has the rest from `lesson` |
 | `python tools/progress.py guide <slug> learn` | Teaching rules, brief study history, preferences, observations, goals and orientation. Use `review` or `capstone` for those modes |
 | `python tools/progress.py context <slug> <concept>` | Position, status, prerequisites and their statuses, concept details, sources, source papers, checkpoint, names, open issues, review prompts and targeted questions |
@@ -145,8 +145,8 @@ The learner's state. Do not edit it by hand: change it with `tools/progress.py`,
 | `python tools/progress.py learned <slug> <concept> --evidence "..."` | The mastery check passed |
 | `python tools/progress.py learned <slug> <concept> --evidence "..." --placement` | A placement question passed |
 | `python tools/progress.py note <slug> <concept> --evidence "..."` | Record what is known about a concept without changing its status |
-| `python tools/progress.py review <slug> <concept> pass\|partial\|fail` | A review question was graded |
-| `python tools/progress.py regrade <slug> <concept> pass\|partial\|fail` | The tutor graded the concept's latest review wrongly |
+| `python tools/progress.py review <slug> <concept> easy\|pass\|partial\|fail` | A review question was graded |
+| `python tools/progress.py regrade <slug> <concept> easy\|pass\|partial\|fail` | The tutor graded the concept's latest review wrongly, or the learner lowers an easy to a pass |
 | `python tools/progress.py reopen <slug> <concept> --evidence "..."` | A concept marked learned turned out to have a gap |
 | `python tools/progress.py session <slug> capstone --outcome "..."` | The capstone session ended |
 
@@ -158,7 +158,7 @@ The optional `setup` field is `placement` or `ready`. Older files and plain `ini
 
 JSON status returns one object for a slug or an array for all papers. Use `setup`, `action` and `command` before reading the path. For ready papers, `next` and `reason` identify a new lesson, resume or completion. Each path item includes its due date. The earliest scheduled date is `next_due` and `due` is ordered oldest first. Actions are `new-paper`, `learn`, `review`, `capstone` or `wait`. Capstone uses the learn command. A later reopening or relearning invalidates a previous capstone.
 
-The optional `delayed_reviews` report groups pass, partial and fail counts by first, second and later reviews. A recorded lesson or placement pass starts a sequence. Relearning starts another sequence and preserves the earlier counts. The report excludes review entries missing a recognized grade, a matching learning record or a date later than the preceding learning or review date. It reports how many it excluded. Counts describe recorded attempts. A missing review gives no evidence of forgetting.
+The optional `delayed_reviews` report groups pass, partial and fail counts by first, second and later reviews. A recorded lesson or placement pass starts a sequence. Relearning starts another sequence and preserves the earlier counts. The report excludes review entries missing a recognized grade, a matching learning record or a date later than the preceding learning or review date. It reports how many it excluded. An easy review counts as a pass, and `easy` gives how many of the passes were easy. `by_delay` groups the same grades by the days that actually passed since the lesson or previous review. Counts describe recorded attempts. A missing review gives no evidence of forgetting.
 
 The file it maintains:
 
@@ -191,7 +191,7 @@ The file it maintains:
 
 `sessions[].kind` is `placement`, `learn`, `review` or `capstone`. A concept with no entry in `concepts` is `not-started`.
 
-`review` also keeps the state the review started from in the concept's optional `last_review` (date, result, status and schedule). `regrade` replays the latest review from that state, counts the new interval from the review date and marks the session with `regraded_from`. Starting a new lesson discards the saved state. For a review recorded without it, only partial to pass can be rebuilt.
+`review` also keeps the state the review started from in the concept's optional `last_review` (date, result, status and schedule). `regrade` replays the latest review from that state, counts the new interval from the review date and marks the session with `regraded_from`. Starting a new lesson discards the saved state. For a review recorded without it, only partial to pass can be rebuilt, with no credit for a late review. A correction always uses the current schedule rules, including for a review recorded under earlier rules.
 
 ### Review schedule
 
@@ -199,9 +199,13 @@ The script applies these rules:
 
 - A concept learned in a lesson is due the next day.
 - A concept learned by a placement question is due in 7 days.
-- Review `pass`: the interval moves to the next step of 1, 3, 7, 16, 35, 75, 150 days. A `learned` concept becomes `retained` if at least a day has passed since it was learned.
-- A scheduled review can only be entered when due. A partial keeps the interval and ends a run of failures.
+- A scheduled review can only be entered when due. The next one counts from the day it was graded.
+- A success is credited with the scheduled interval plus the days it was late, up to double the interval.
+- Review `pass`: the next interval is 2.5 times the credited days, rounded up, and at least 4. On time that gives 1, 4, 10, 25, 63 and 150 days. A `learned` concept becomes `retained` if at least a day has passed since it was learned.
+- Review `easy`: a pass with 4 times the credited days, and at least 7. On time that gives 1, 7, 28, 112 and 150 days. It has the same effect on status.
+- Review `partial`: the interval stays, kept between 2 and 14 days. It ends a run of failures.
 - Review `fail`: the concept is due the next day. After two fails in a row it goes back to `in-progress`, and the next lesson re-teaches it.
+- No interval exceeds 150 days. Dates saved under earlier rules stay until the next grade.
 
 ## lessons/<concept-id>.md
 
