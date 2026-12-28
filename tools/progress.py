@@ -6,7 +6,7 @@ dates, review intervals and the JSON itself are always right.
     python tools/progress.py status [slug] [--json | --brief | --outcomes [--compare-from YYYY-MM-DD]]
     python tools/progress.py lesson <slug> [concept]
     python tools/progress.py guide <slug> learn|review|capstone [--rules-only]
-    python tools/progress.py context <slug> <concept>
+    python tools/progress.py context <slug> <concept> [--review]
     python tools/progress.py validate <slug>
     python tools/progress.py init <slug> [--placement]
     python tools/progress.py finish-setup <slug>
@@ -19,7 +19,8 @@ dates, review intervals and the JSON itself are always right.
     python tools/progress.py reopen <slug> <concept> --evidence "..."
     python tools/progress.py session <slug> <kind> [--concept id] [--outcome text]
 
-Every command accepts --date YYYY-MM-DD to stand in for today.
+Every command accepts --date YYYY-MM-DD to stand in for today. Without it, the
+study day starts at 04:00, so work after midnight belongs to the evening before.
 The file formats are described in tutor/formats.md.
 """
 
@@ -44,6 +45,7 @@ PAPERS = ROOT / "papers"
 DONE = files.DONE
 GRADES = ("easy", "pass", "partial", "fail")
 # Rules of thumb, explained in tutor/research.md.
+DAY_STARTS_AT = 4  # local hour
 FIRST_INTERVAL = 1
 PLACEMENT_INTERVAL = 7
 PARTIAL_RANGE = (2, 14)
@@ -59,6 +61,11 @@ DELAY_BANDS = ((60, "60+"), (21, "21-59"), (7, "7-20"), (1, "1-6"))
 def fail(message):
     print(f"error: {message}", file=sys.stderr)
     sys.exit(1)
+
+
+def study_day(now):
+    """Return the date a session belongs to. Before 04:00 it is still the evening before."""
+    return (now - dt.timedelta(hours=DAY_STARTS_AT)).date()
 
 
 def paper_dir(slug):
@@ -217,6 +224,8 @@ def cmd_context(args, today):
     require_concept(concept_map, args.concept)
     progress = load_progress(args.slug, concept_map)
     context = concept_context(paper_dir(args.slug), concept_map, progress, args.concept)
+    if args.review and context["checkpoint"]:
+        context["checkpoint"] = files.without_evidence(context["checkpoint"])
     print(json.dumps(context, ensure_ascii=False))
 
 
@@ -552,7 +561,7 @@ def cmd_review(args, today):
         fail(f"'{args.concept}' has no review scheduled")
     review = entry["review"]
     if today < dt.date.fromisoformat(review["due"]):
-        fail(f"review is not due until {review['due']}")
+        fail(f"review is not due until {review['due']}; the study day starts at {DAY_STARTS_AT:02}:00")
     # Kept so that regrade can replay this review from the state it started in.
     entry["last_review"] = {"date": today.isoformat(), "result": args.result,
                             "status": entry["status"], "review": dict(review)}
@@ -693,7 +702,8 @@ def main():
     guide = add("guide", cmd_guide, "slug")
     guide.add_argument("--rules-only", action="store_true", help="omit material already returned by lesson")
     guide.add_argument("mode", choices=("learn", "review", "capstone"))
-    add("context", cmd_context, "slug", "concept")
+    add("context", cmd_context, "slug", "concept",
+        review={"action": "store_true", "help": "leave out the evidence the lesson accumulated"})
 
     add("validate", cmd_validate, "slug")
     add("init", cmd_init, "slug", placement={"action": "store_true"})
@@ -715,7 +725,7 @@ def main():
     args = parser.parse_args()
     if args.date is not None and not files.valid_date(args.date):
         fail("expected --date YYYY-MM-DD")
-    today = dt.date.fromisoformat(args.date) if args.date else dt.date.today()
+    today = dt.date.fromisoformat(args.date) if args.date else study_day(dt.datetime.now())
     try:
         if args.command in ("status", "lesson", "context", "guide", "validate"):
             args.handler(args, today)

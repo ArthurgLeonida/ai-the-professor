@@ -53,6 +53,10 @@ class ClientTests(unittest.TestCase):
             self.assertIn("status <slug> --brief", workflow)
             self.assertIn(f"guide <slug> {mode}", workflow)
             self.assertIn("context <slug> <concept>", workflow)
+        # Only grading a review can do without the evidence from the lesson.
+        self.assertIn("context <slug> <concept> --review", read("tutor/workflows/review.md"))
+        for name in ("learn", "status", "visualize"):
+            self.assertNotIn("<concept> --review`", read(f"tutor/workflows/{name}.md"))
             self.assertNotIn("status <slug> --json", workflow)
             self.assertIn("**Flashcards** in `tutor/method.md`", workflow)
             self.assertIn("beyond scheduled review", workflow)

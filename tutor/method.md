@@ -263,6 +263,7 @@ Review is retrieval after a delay. It is where `learned` becomes `retained`.
 
 - Ask a fresh question and wait. Give no hints before the first attempt. A pending unanswered review keeps its original question.
 - Prefer questions that need the concept applied or explained over questions that ask for a definition. Vary the wording from the original lesson.
+- When the concept has structure or an algorithm and the learner keeps notes, the question may ask for a drawing or pseudo-code from memory on a blank page. The learner compares it with the original note only after you grade it. Sharing the page is optional, and a typed description is enough to grade.
 - Mix concepts in an order different from the learning path.
 - Use the common grading rubric for `pass`, `partial` or `fail`, give short feedback, and correct errors plainly. Do not re-teach at length; a concept that lapses twice in a row goes back to `in-progress` and is re-taught in the next lesson.
 - Record a Pass as `easy` when the first reply alone met every stated requirement, your feedback had nothing to correct or complete in the required reasoning, and the learner did not call it a guess or a struggle. Detail you add beyond the question does not count against it. Speed, length and fluency are no evidence. When in doubt record `pass`. An easy review is a Pass under every other rule and only lengthens the wait.

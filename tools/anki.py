@@ -179,6 +179,19 @@ def cmd_list(args):
         print(f"  {concept}: {count}")
 
 
+def same_note(note, taken):
+    """Return the id of the one unclaimed note that is this exact card, or None.
+
+    A push interrupted after Anki stored the card leaves it pending here.
+    """
+    ids = anki("findNotes", query=" ".join(f'"tag:{tag}"' for tag in note["tags"]))
+    found = [n["noteId"] for n in (anki("notesInfo", notes=ids) if ids else [])
+             if n.get("modelName") == MODEL and set(note["tags"]).issubset(n.get("tags", []))
+             and str(n["noteId"]) not in taken
+             and all(n["fields"].get(key, {}).get("value") == note["fields"][key] for key in ("Front", "Back"))]
+    return found[0] if len(found) == 1 else None
+
+
 def cmd_push(args):
     path = card_file(args.slug)
     if not path.exists():
@@ -239,21 +252,25 @@ def cmd_push(args):
             "options": {"allowDuplicate": False},
         }
         try:
-            note_id = anki("addNote", note=note)
+            try:
+                note_id = anki("addNote", note=note)
+                added += 1
+            except AnkiError as error:
+                if "duplicate" not in str(error).lower():
+                    raise
+                note_id = same_note(note, {c["anki"] for c in cards})
+                print(f"  {card['concept']}: already in Anki, "
+                      + ("skipped" if note_id is None else f"linked to note {note_id}"))
         except AnkiUnreachable:
             print("Anki stopped responding; the remaining cards stay pending.")
             break
         except AnkiError as error:
-            if "duplicate" in str(error).lower():
-                set_anki_field(card, "duplicate, already in Anki")
-                print(f"  {card['concept']}: already in Anki, skipped")
-            else:
-                print(f"  {card['concept']}: Anki refused the card ({error}); it stays pending")
+            print(f"  {card['concept']}: Anki refused the card ({error}); it stays pending")
             continue
-        set_anki_field(card, str(note_id))
-        added += 1
+        set_anki_field(card, "duplicate, already in Anki" if note_id is None else str(note_id))
+        # Save each id at once, so an interruption cannot separate a sent card from its note.
+        write_cards(path, preamble, cards)
 
-    write_cards(path, preamble, cards)
     still = sum(c["anki"] == "pending" for c in cards)
     print(f"{args.slug}: added {added} cards to the deck '{deck}'. {len(cards)} cards in total, {still} pending.")
 

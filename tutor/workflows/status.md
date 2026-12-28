@@ -7,7 +7,7 @@ Arguments are an optional paper slug and optional `--outcomes [--compare-from YY
 1. Run `python tools/progress.py status [slug] --brief`, with the slug only if given.
 2. With a slug, summarize the learned and retained counts, reviews due, next lesson or capstone and the recommended command. Report `due_count` for the total, as `due` contains at most eight items.
 3. Without a slug, give one line per paper. If the list is empty, suggest `professor new-paper <pdf>`.
-4. If setup is unfinished, relay the resume command. If the command is null, give the next due date.
+4. If setup is unfinished, relay the resume command. If the command is null, give the next due date. The study day starts at 04:00, so a review dated today opens then.
 5. Recommend a fresh conversation before learning or reviewing.
 
 ## Learning outcomes

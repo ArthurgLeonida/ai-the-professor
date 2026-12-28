@@ -202,6 +202,12 @@ def source_papers(folder, concept_map, sources):
     return papers
 
 
+def without_evidence(checkpoint):
+    """Shorten a checkpoint for a review. The lesson file keeps every line."""
+    return "\n".join(line for line in checkpoint.splitlines()
+                     if not re.match(r"- (Independent|Assisted)[,:]", line))
+
+
 def lesson_context(folder, key, known, entry):
     """Exclude old logs, unrelated questions and resolved misconceptions."""
     file = folder / "lessons" / f"{key}.md"

@@ -138,6 +138,7 @@ The learner's state. Do not edit it by hand: change it with `tools/progress.py`,
 | `python tools/progress.py guide <slug> learn --rules-only` | The teaching rules alone, for a lesson that already has the rest from `lesson` |
 | `python tools/progress.py guide <slug> learn` | Teaching rules, brief study history, preferences, observations, goals and orientation. Use `review` or `capstone` for those modes |
 | `python tools/progress.py context <slug> <concept>` | Position, status, prerequisites and their statuses, concept details, sources, source papers, checkpoint, names, open issues, review prompts and targeted questions |
+| `python tools/progress.py context <slug> <concept> --review` | The same without the checkpoint's Independent and Assisted lines, which can grow to many times the rest. For grading a scheduled review |
 | `python tools/progress.py init <slug> --placement` | Begin resumable setup |
 | `python tools/progress.py finish-setup <slug>` | Finish once each background concept has placement evidence |
 | `python tools/progress.py start <slug> <concept>` | A lesson on the concept has begun |
@@ -197,6 +198,7 @@ The file it maintains:
 
 The script applies these rules:
 
+- The study day starts at 04:00 local time. Anything saved between midnight and 04:00 carries the date of the evening before. `--date` replaces that date. Records saved before this rule keep their calendar dates.
 - A concept learned in a lesson is due the next day.
 - A concept learned by a placement question is due in 7 days.
 - A scheduled review can only be entered when due. The next one counts from the day it was graded.
@@ -297,7 +299,7 @@ The record of the capstone session: for each of its parts, what the learner prod
 
 ## flashcards.md
 
-The cards made for this paper. The professor appends a block per card; `python tools/anki.py push <slug>` sends every block marked `pending` to Anki and replaces the mark with the note's id. The script refuses to push more than three cards with the same concept and date.
+The cards made for this paper. The professor appends a block per card; `python tools/anki.py push <slug>` sends every block marked `pending` to Anki and replaces the mark with the note's id as soon as Anki accepts it. If Anki already holds exactly one identical note for that concept, the push records its id. Any other duplicate is marked as such and skipped. The script refuses to push more than three cards with the same concept and date.
 
 ```markdown
 # Flashcards for <paper title>

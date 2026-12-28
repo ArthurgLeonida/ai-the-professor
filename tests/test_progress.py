@@ -1,4 +1,5 @@
 import contextlib
+import datetime as dt
 import io
 import json
 import shutil
@@ -105,6 +106,76 @@ class ProgressTests(unittest.TestCase):
         self.learn(day=2, error="reopen")
         self.assertEqual(self.entry()["status"], "retained")
         self.assertEqual(self.entry()["review"]["due"], "2026-01-06")
+
+    def at(self, day, clock, *args, error=None):
+        """Run a command by the wall clock, as in a real session without --date."""
+        now = dt.datetime.fromisoformat(f"2026-01-{day:02}T{clock}")
+        out, study_day = io.StringIO(), progress.study_day
+        with patch.object(progress, "study_day", lambda _: study_day(now)), \
+                patch.object(sys, "argv", ["progress.py", *args]), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            if error:
+                with self.assertRaises(SystemExit):
+                    progress.main()
+                self.assertIn(error, out.getvalue())
+            else:
+                progress.main()
+        return out.getvalue()
+
+    def test_study_day_starts_at_four(self):
+        for day, clock, expected in ((1, "23:59", 1), (2, "00:05", 1), (2, "03:59", 1), (2, "04:00", 2)):
+            with self.subTest(day=day, clock=clock):
+                now = dt.datetime.fromisoformat(f"2026-01-{day:02}T{clock}")
+                self.assertEqual(progress.study_day(now), dt.date(2026, 1, expected))
+
+    def test_review_after_midnight_waits_for_the_next_study_day(self):
+        review = ("review", "sample", "overview")
+        self.at(1, "23:00", "init", "sample")
+        self.at(1, "23:46", "learned", "sample", "overview", "--evidence", "independently")
+        self.assertEqual(self.entry()["review"]["due"], "2026-01-02")
+        for clock in ("00:05", "03:59"):
+            self.at(2, clock, *review, "easy", error="study day starts at 04:00")
+        self.assertEqual(self.entry()["status"], "learned")
+        self.at(2, "04:00", *review, "partial")
+        self.assertEqual(self.entry()["last_review"]["date"], "2026-01-02")
+        # A correction after midnight still counts from the day of the review.
+        self.at(3, "00:30", "regrade", "sample", "overview", "pass")
+        self.assertEqual(self.entry()["review"]["due"], "2026-01-06")
+        self.assertEqual(json.loads(self.file.read_text())["updated"], "2026-01-02")
+
+    def test_records_saved_by_calendar_date_keep_working_before_four(self):
+        # At 01:00 on January 2 the former rule dated a lesson January 2.
+        self.run_cli("init", "sample", day=2)
+        self.learn(day=2)
+        before = self.entry()
+        self.at(2, "02:00", "validate", "sample")
+        self.assertIn("0 reviews due", self.at(2, "02:00", "status", "sample"))
+        self.at(2, "02:00", "review", "sample", "overview", "pass", error="not due until 2026-01-03")
+        self.assertEqual(self.entry(), before)
+        self.at(3, "20:00", "review", "sample", "overview", "pass")
+        self.assertEqual(self.entry()["status"], "retained")
+        self.at(3, "20:01", "validate", "sample")
+
+    def test_review_context_leaves_out_accumulated_evidence_only(self):
+        self.run_cli("init", "sample")
+        self.assertIsNone(json.loads(self.run_cli("context", "sample", "overview", "--review"))["checkpoint"])
+        self.run_cli("start", "sample", "overview")
+        self.run_cli("checkpoint", "sample", "overview", "--stage", "check", "--next", "Pending prompt",
+                     "--independent", "First proof", "--assisted", "Early hint", "--review", "Weak point")
+        file = self.folder / "lessons" / "overview.md"
+        file.write_bytes(file.read_bytes().replace(b"- Review:", b"- Independent, early: older proof\n- Review:"))
+        self.learn()
+        saved = file.read_bytes()
+        full = json.loads(self.run_cli("context", "sample", "overview"))
+        short = json.loads(self.run_cli("context", "sample", "overview", "--review"))
+        for detail in ("First proof", "Early hint", "older proof"):
+            self.assertIn(detail, full["checkpoint"])
+            self.assertNotIn(detail, short["checkpoint"])
+        for detail in ("- Stage: check, 2026-01-01", "- Next step: Pending prompt", "- Review: Weak point", "- Visuals:"):
+            self.assertIn(detail, short["checkpoint"])
+        del full["checkpoint"], short["checkpoint"]
+        self.assertEqual(full, short)
+        self.assertEqual(file.read_bytes(), saved)
 
     def save_review_follow_up(self, day):
         attempt = "Awaiting clarification. How much does the mean rise if each value rises by 3, and why? By 3."

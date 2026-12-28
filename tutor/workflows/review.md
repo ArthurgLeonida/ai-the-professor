@@ -5,13 +5,13 @@ The paper slug is optional. A lesson warm-up uses its existing guide and goes st
 ## Start a standalone review
 
 1. Use a fresh chat. Select the named paper or the only folder under `papers/`. If ambiguous, list only folder names and ask.
-2. Run `python tools/progress.py status <slug> --brief`. For unfinished setup, relay the resume command and stop. If nothing is due, give the next date or action and stop unless the learner is disputing a grade.
+2. Run `python tools/progress.py status <slug> --brief`. For unfinished setup, relay the resume command and stop. If nothing is due, give the next date or action and stop unless the learner is disputing a grade. The study day starts at 04:00, so a review dated today opens then.
 3. Read `tutor/professor.md` once and run `python tools/progress.py guide <slug> review` once.
 4. For a dispute, use **Reconsider a grade** for the named concept. Otherwise select the oldest eight due concepts at most. Mix the order as described in the guide.
 
 ## Review one concept
 
-1. Run `python tools/progress.py context <slug> <concept>`. Use the checkpoint, names, open misconceptions and review prompts. For a placement pass without a lesson, use placement evidence and the concept summary.
+1. Run `python tools/progress.py context <slug> <concept> --review`. It leaves out the evidence the lesson accumulated, which stays in the lesson file. Use the checkpoint, names, open misconceptions and review prompts. For a placement pass without a lesson, use placement evidence and the concept summary.
 2. Consult an earlier log only for missing context. Verify paper-specific details against their passages. Use `source_papers` and the guide's Accuracy rules, including for older prompts with bare figure or table numbers. Keep the answer key private.
 3. Check for a pending review prompt or reply before asking or grading anything.
    - If a pending attempt's checkpoint Stage date is on or before `last_review.date`, it is already graded. Finish step 6 using `last_review.result`, `due` and only the evidence available. Skip step 5 for that attempt. When due, ask a fresh question.

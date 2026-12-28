@@ -83,3 +83,49 @@ class AnkiTests(unittest.TestCase):
         self.api.side_effect = [[anki.MODEL], 1, 321]
         self.run_cli("push", "sample")
         self.assertIn("- Anki: 321", self.file.read_text())
+
+    def pending(self, *questions):
+        self.file.write_text("\n".join(
+            self.card.replace("123", "pending").replace("What is $x$?", question) for question in questions))
+
+    def ids(self):
+        return [card["anki"] for card in anki.parse_cards(self.file.read_text())[1]]
+
+    def test_interrupted_push_keeps_the_ids_already_received(self):
+        for stop, caught in ((anki.AnkiUnreachable("closed"), None), (KeyboardInterrupt(), KeyboardInterrupt)):
+            with self.subTest(stop=type(stop).__name__):
+                self.pending("One?", "Two?")
+                self.api.side_effect = [[anki.MODEL], 1, 321, stop]
+                with self.assertRaises(caught) if caught else contextlib.nullcontext():
+                    self.run_cli("push", "sample")
+                self.assertEqual(self.ids(), ["321", "pending"])
+
+    def test_duplicate_recovers_its_id_only_from_one_identical_note(self):
+        same = {"noteId": 321, "modelName": anki.MODEL, "tags": ["professor", "paper::sample", "concept::basis"],
+                "fields": {"Front": {"value": "One?"}, "Back": {"value": "Updated"}}}
+        edited = {**same, "fields": {**same["fields"], "Back": {"value": "Edited in Anki"}}}
+        other = {**same, "tags": ["professor", "paper::other", "concept::basis"]}
+        marker = "duplicate, already in Anki"
+        for notes, expected in (([same], "321"), ([edited, same], "321"), ([], marker), ([edited], marker),
+                                ([other], marker), ([same, {**same, "noteId": 322}], marker),
+                                ([{**same, "modelName": "Basic"}], marker)):
+            with self.subTest(expected=expected, notes=len(notes)):
+                self.pending("One?")
+                found = [[n["noteId"] for n in notes]] + ([notes] if notes else [])
+                self.api.side_effect = [[anki.MODEL], 1, anki.AnkiError("cannot create note: duplicate"), *found]
+                self.run_cli("push", "sample")
+                self.assertEqual(self.ids(), [expected])
+
+    def test_duplicate_never_claims_a_note_linked_to_another_card(self):
+        self.pending("One?", "One?")
+        same = {"noteId": 321, "modelName": anki.MODEL, "tags": ["professor", "paper::sample", "concept::basis"],
+                "fields": {"Front": {"value": "One?"}, "Back": {"value": "Updated"}}}
+        self.api.side_effect = [[anki.MODEL], 1, 321, anki.AnkiError("duplicate"), [321], [same]]
+        self.run_cli("push", "sample")
+        self.assertEqual(self.ids(), ["321", "duplicate, already in Anki"])
+
+    def test_duplicate_stays_pending_when_the_lookup_fails(self):
+        self.pending("One?")
+        self.api.side_effect = [[anki.MODEL], 1, anki.AnkiError("duplicate"), anki.AnkiUnreachable("closed")]
+        self.assertIn("1 pending", self.run_cli("push", "sample"))
+        self.assertEqual(self.ids(), ["pending"])
